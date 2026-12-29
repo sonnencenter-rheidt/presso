@@ -228,7 +228,7 @@ function unterschriftZeigen() {
   const laenge = () => b.striche.reduce((l, s) => l + s.reduce((n, q, i) => i ? n + Math.hypot(q[0] - s[i - 1][0], q[1] - s[i - 1][1]) : 0, 0), 0);
   bogenRahmen('Deine Unterschrift', h`<p>Niederkassel-Rheidt, ${datum(heute())}</p><div class="unterschrift"><canvas aria-label="Unterschriftsfeld"></canvas><span>Bitte hier mit Finger oder Stift unterschreiben</span></div>
     <button type="button" class="leise" data-a="leeren">Neu unterschreiben</button>
-    ${b.a.email && h`<button type="button" class="haken ${b.kopie ? 'an' : ''}" role="checkbox" aria-checked="${String(b.kopie)}" data-a="kopie"><i></i><span><b>Kopie per E-Mail (freiwillig)</b>Schickt mir den Text, den ich unterschreibe, an ${b.a.email}. Meine Antworten zur Gesundheit stehen nicht in der Mail.</span></button>`}`, {
+    ${b.a.email && h`<button type="button" class="haken ${b.kopie ? 'an' : ''}" role="checkbox" aria-checked="${String(b.kopie)}" data-a="kopie"><i></i><span><b>Kopie per E-Mail (freiwillig)</b>Schickt mir die unterschriebene Erklärung als PDF an ${b.a.email}. Meine Antworten zur Gesundheit stehen nicht darin.</span></button>`}`, {
     kopie: el => { b.kopie = !b.kopie; el.classList.toggle('an', b.kopie); el.setAttribute('aria-checked', b.kopie); },
     leeren: () => { b.striche = []; zeichne(); },
     weiter: async () => {
@@ -438,26 +438,37 @@ function kasseForm(k) {
 /* ---------- Kopie per E-Mail ---------- */
 // Öffnet nur die Mail-App mit fertigem Text, verschickt wird dort von Hand. Nie Antworten, Geburtsdatum oder Termine: Mails sind nicht sicher genug für Gesundheitsangaben
 const kopieOffen = k => !!k.angaben.email && !!k.boegen[0]?.kopie?.wunsch && !k.boegen[0].kopie.am;
+async function kopieDatei(b) {
+  const p = new Pdf('Sonnencenter Rheidt · Marktstraße 33 · 53859 Niederkassel-Rheidt · 02208 9337181');
+  p.text('Sonnencenter Rheidt', { gr: 24, farbe: '#8C6014', serif: true, ab: 0 }); p.text('Erklärung zur Pressotherapie', { gr: 42, serif: true, ab: 4 });
+  p.text('Kopie für dich. Wellness-Anwendung, keine medizinische Behandlung.', { gr: 21, farbe: '#6b5e50' });
+  p.titel('Das hast du bestätigt'); b.erklaerungen.forEach((t, i) => p.text(`${i + 1}. ${t}`, { ab: 10 }));
+  p.platz(300); p.text(`${b.ort}, ${zeitpunkt(b.am)}`, { ab: 4 }); await p.bild(b.unterschrift, 420); p.text(b.name, { fett: true });
+  p.text('Deine Antworten zu den Gesundheitsfragen stehen aus Sicherheitsgründen nicht in dieser Kopie. Du bekommst sie auf Wunsch bei uns ausgedruckt.', { gr: 21, farbe: '#6b5e50' });
+  if (b.stand === BOGEN_STAND) { p.titel('Informationen zum Datenschutz'); DATENSCHUTZ_INFO.forEach(([t, x]) => { p.text(t, { fett: true, ab: 0 }); p.text(x, { ab: 8 }); }); }
+  return new File([await p.fertig()], `Pressotherapie_Erklaerung_${tagIso(new Date(b.am))}.pdf`, { type: 'application/pdf' });
+}
 function kopieText(k, b) {
-  return [`Hallo ${k.angaben.vorname},`, `hier ist die Kopie deiner Erklärung zur Pressotherapie im Sonnencenter Rheidt. Unterschrieben hast du sie am ${zeitpunkt(b.am)}.`,
-    'DAS HAST DU BESTÄTIGT', ...b.erklaerungen.map((t, i) => `${i + 1}. ${t}`),
-    'Deine Antworten zur Gesundheit schicken wir aus Sicherheitsgründen nicht per E-Mail. Du bekommst sie auf Wunsch bei uns ausgedruckt.',
-    ...(b.stand === BOGEN_STAND ? ['INFORMATIONEN ZUM DATENSCHUTZ', ...DATENSCHUTZ_INFO.map(([t, x]) => `${t}: ${x}`)] : []),
+  return [`Hallo ${k.angaben.vorname},`, `im Anhang findest du die Kopie deiner Erklärung zur Pressotherapie, die du am ${datum(tagIso(new Date(b.am)))} bei uns unterschrieben hast.`,
+    'Hast du Fragen dazu, melde dich gern bei uns.',
     'Liebe Grüße\nSascha Bodnar', 'Sonnencenter Rheidt\nMarktstr. 33 - 53859 Niederkassel\nTelefon: 02208 9337181\nE-Mail: sonnencenter-rheidt@outlook.de\nWeb: www.sonnencenter-rheidt.de'].join('\n\n');
 }
 // Echter Link statt Klick per Programm: Am Studio-Tablet ging mit 1.7.0 keine Mail auf (29.12.2026). Darum auch zwei Ersatzwege
-function kopieOeffnen(k) {
-  const mail = k.angaben.email, betreff = 'Deine Kopie: Erklärung zur Pressotherapie', text = kopieText(k, k.boegen[0]);
+// Ein Mail-Link kann keinen Anhang mitgeben, das kann nur „Teilen“. Klappt das nicht: PDF ablegen und in der Mail von Hand anhängen
+async function kopieOeffnen(k) {
+  const mail = k.angaben.email, betreff = 'Deine Kopie: Erklärung zur Pressotherapie', text = kopieText(k, k.boegen[0]), datei = await kopieDatei(k.boegen[0]);
+  if (!offen) return;
+  const teilbar = !!navigator.canShare?.({ files: [datei] });
   const link = `mailto:${encodeURIComponent(mail).replace(/%40/g, '@')}?subject=${encodeURIComponent(betreff)}&body=${encodeURIComponent(text.replace(/\n/g, '\r\n'))}`;
   const merken = () => aendere(kunden.get(k.id), n => { n.boegen[0].kopie = { ...n.boegen[0].kopie, geoeffnet: new Date().toISOString() }; });
   const kopiere = async (t, el) => { await navigator.clipboard.writeText(t); el.textContent = 'Ist kopiert'; return false; };
-  dialog(h`<h2>Kopie schicken</h2><p>An <b class="markierbar">${mail}</b></p><a class="knopf gold" href="${link}" data-a="mail">E-Mail öffnen</a>
-    <h3>Es öffnet sich nichts?</h3><p class="klein">Ist Presso angeheftet, zuerst lösen. Sonst so: Adresse kopieren, dann „Mail-App auswählen“ antippen, zum Beispiel Gmail, und die Adresse bei „An“ einfügen.</p>
-    <div class="paar"><button data-a="adresse">Adresse kopieren</button>${navigator.share ? h`<button data-a="waehlen">Mail-App auswählen</button>` : ''}<button data-a="text">Text kopieren</button></div>
+  dialog(h`<h2>Kopie schicken</h2><p>An <b class="markierbar">${mail}</b></p>${teilbar ? h`<button class="gold gross" data-a="waehlen">PDF mit Outlook schicken</button><p class="klein"><b>Outlook</b> auswählen, damit die Mail von der Studio-Adresse kommt. PDF und Text sind schon drin. Die Adresse vom Kunden ist kopiert: bei „An“ lange tippen und einfügen.</p>
+    <h3>Klappt das nicht?</h3>` : ''}<p class="klein">Ist Presso angeheftet, zuerst lösen. Sonst PDF ablegen, E-Mail öffnen und es dort über die Büroklammer aus Downloads anhängen. Danach das PDF in Downloads löschen.</p>
+    <div class="paar"><button data-a="ablegen">1. PDF ablegen</button><a class="knopf hell" href="${link}" data-a="mail">2. E-Mail öffnen</a><button data-a="adresse">Adresse kopieren</button></div>
     <div class="knoepfe"><button data-a="spaeter">Schließen</button><button data-a="fertig">Ja, verschickt</button></div>`, {
     mail: async () => { await merken(); return false; },
-    adresse: el => kopiere(mail, el), text: el => kopiere(text, el),
-    waehlen: async () => { try { await navigator.share({ title: betreff, text }); } catch (x) { if (x.name === 'AbortError') return false; throw x; } await merken(); return false; },
+    adresse: el => kopiere(mail, el), ablegen: el => { herunterladen(datei); el.textContent = 'Liegt in Downloads'; return false; },
+    waehlen: async () => { navigator.clipboard?.writeText(mail).catch(() => {}); try { await navigator.share({ files: [datei], title: betreff, text }); } catch (x) { if (x.name === 'AbortError') return false; throw x; } await merken(); return false; },
     spaeter: () => { if (offen) kundeZeigen(k.id); }, fertig: () => kopieFertig(kunden.get(k.id)) });
 }
 async function kopieFertig(k) { await aendere(k, n => { const q = n.boegen[0].kopie ||= {}; q.am = new Date().toISOString(); q.an = n.angaben.email; delete q.geoeffnet; }); kundeZeigen(k.id); toast('Gemerkt: Kopie ist verschickt.'); }
@@ -619,11 +630,12 @@ async function auskunft(k) {
   const blob = await p.fertig();
   dateiDialog(new File([blob], `Pressotherapie_Auskunft_${heute()}.pdf`, { type: 'application/pdf' }), 'Auskunft ist fertig', 'Achtung: Diese Datei ist nicht verschlüsselt und enthält Gesundheitsangaben. Nur dem Kunden selbst geben, am besten ausdrucken und die Datei danach löschen. Nicht in Drive hochladen.', 'PDF öffnen oder drucken', () => toast(ANDROID ? 'Liegt in Downloads. Nach dem Ausdrucken dort löschen.' : 'Auskunft übergeben.'));
 }
+function herunterladen(datei) { const u = URL.createObjectURL(datei), l = document.createElement('a'); l.href = u; l.download = datei.name; l.click(); setTimeout(() => URL.revokeObjectURL(u), 60e3); }
 // Zweiter Tipp nötig: iPadOS öffnet das Teilen-Menü nur direkt nach einem Fingertipp
 function dateiDialog(datei, titel, text, knopf, danach) {
   // Nur iPadOS teilt. Auf Android meldete „Teilen“ nach Drive Erfolg, die Datei kam aber nie an (Studio-Tablet, 29.12.2026). Downloads sind nachprüfbar
   const teilbar = IOS && !!navigator.canShare?.({ files: [datei] });
-  const laden = () => { const u = URL.createObjectURL(datei), l = document.createElement('a'); l.href = u; l.download = datei.name; l.click(); setTimeout(() => URL.revokeObjectURL(u), 60e3); };
+  const laden = () => herunterladen(datei);
   dialog(h`<h2>${titel}</h2><p>${text}</p><div class="knoepfe"><button data-a="zu">Schließen</button><button class="gold" data-a="raus">${ANDROID ? 'In Downloads ablegen' : knopf}</button></div>`, {
     raus: async () => { if (teilbar) { try { await navigator.share({ files: [datei] }); } catch (x) { if (x.name === 'AbortError') return false; throw x; } } else laden(); await danach?.(); } });
 }
