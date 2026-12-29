@@ -445,19 +445,27 @@ function kopieText(k, b) {
     ...(b.stand === BOGEN_STAND ? ['INFORMATIONEN ZUM DATENSCHUTZ', ...DATENSCHUTZ_INFO.map(([t, x]) => `${t}: ${x}`)] : []),
     'Liebe Grüße\nSascha Bodnar', 'Sonnencenter Rheidt\nMarktstr. 33 - 53859 Niederkassel\nTelefon: 02208 9337181\nE-Mail: sonnencenter-rheidt@outlook.de\nWeb: www.sonnencenter-rheidt.de'].join('\n\n');
 }
-async function kopieOeffnen(k) {
-  const b = k.boegen[0], l = document.createElement('a');
-  l.href = `mailto:${encodeURIComponent(k.angaben.email).replace(/%40/g, '@')}?subject=${encodeURIComponent('Deine Kopie: Erklärung zur Pressotherapie')}&body=${encodeURIComponent(kopieText(k, b).replace(/\n/g, '\r\n'))}`;
-  l.click();
-  await aendere(k, n => { n.boegen[0].kopie = { ...n.boegen[0].kopie, geoeffnet: new Date().toISOString() }; });
-  if (offen) kundeZeigen(k.id);
+// Echter Link statt Klick per Programm: Am Studio-Tablet ging mit 1.7.0 keine Mail auf (29.12.2026). Darum auch zwei Ersatzwege
+function kopieOeffnen(k) {
+  const mail = k.angaben.email, betreff = 'Deine Kopie: Erklärung zur Pressotherapie', text = kopieText(k, k.boegen[0]);
+  const link = `mailto:${encodeURIComponent(mail).replace(/%40/g, '@')}?subject=${encodeURIComponent(betreff)}&body=${encodeURIComponent(text.replace(/\n/g, '\r\n'))}`;
+  const merken = () => aendere(kunden.get(k.id), n => { n.boegen[0].kopie = { ...n.boegen[0].kopie, geoeffnet: new Date().toISOString() }; });
+  const kopiere = async (t, el) => { await navigator.clipboard.writeText(t); el.textContent = 'Ist kopiert'; return false; };
+  dialog(h`<h2>Kopie schicken</h2><p>An <b class="markierbar">${mail}</b></p><a class="knopf gold" href="${link}" data-a="mail">E-Mail öffnen</a>
+    <h3>Es öffnet sich nichts?</h3><p class="klein">Ist Presso angeheftet, zuerst lösen. Sonst so: Adresse kopieren, dann „Mail-App auswählen“ antippen, zum Beispiel Gmail, und die Adresse bei „An“ einfügen.</p>
+    <div class="paar"><button data-a="adresse">Adresse kopieren</button>${navigator.share ? h`<button data-a="waehlen">Mail-App auswählen</button>` : ''}<button data-a="text">Text kopieren</button></div>
+    <div class="knoepfe"><button data-a="spaeter">Schließen</button><button data-a="fertig">Ja, verschickt</button></div>`, {
+    mail: async () => { await merken(); return false; },
+    adresse: el => kopiere(mail, el), text: el => kopiere(text, el),
+    waehlen: async () => { try { await navigator.share({ title: betreff, text }); } catch (x) { if (x.name === 'AbortError') return false; throw x; } await merken(); return false; },
+    spaeter: () => { if (offen) kundeZeigen(k.id); }, fertig: () => kopieFertig(kunden.get(k.id)) });
 }
-async function kopieFertig(k) { await aendere(k, n => { const q = n.boegen[0].kopie; q.am = new Date().toISOString(); q.an = n.angaben.email; delete q.geoeffnet; }); kundeZeigen(k.id); toast('Gemerkt: Kopie ist verschickt.'); }
+async function kopieFertig(k) { await aendere(k, n => { const q = n.boegen[0].kopie ||= {}; q.am = new Date().toISOString(); q.an = n.angaben.email; delete q.geoeffnet; }); kundeZeigen(k.id); toast('Gemerkt: Kopie ist verschickt.'); }
 function kopieFeld(k) {
   const b = k.boegen[0], q = b?.kopie || {}; if (!b) return '';
   if (!k.angaben.email) return h`<p class="klein">Kopie per E-Mail: Dafür fehlt die Adresse. Trag sie oben über „Ändern“ ein.</p>`;
   if (q.geoeffnet) return h`<div class="hinweis zeile"><span><b>Ist die Kopie verschickt?</b> Die Mail an ${k.angaben.email} wurde am ${zeitpunkt(q.geoeffnet)} geöffnet.</span><span class="paar"><button data-a="kopie">Nochmal öffnen</button><button class="gold" data-a="kopiefertig">Ja, verschickt</button></span></div>`;
-  if (kopieOffen(k)) return h`<div class="hinweis zeile"><span><b>Möchte eine Kopie per E-Mail.</b> An ${k.angaben.email}, ohne Gesundheitsangaben.</span><button class="gold" data-a="kopie">E-Mail öffnen</button></div>`;
+  if (kopieOffen(k)) return h`<div class="hinweis zeile"><span><b>Möchte eine Kopie per E-Mail.</b> An ${k.angaben.email}, ohne Gesundheitsangaben.</span><button class="gold" data-a="kopie">Kopie schicken</button></div>`;
   return h`<p class="klein">${q.am ? `Kopie am ${zeitpunkt(q.am)} an ${q.an} verschickt.` : 'Keine Kopie per E-Mail gewünscht.'} <button class="link" data-a="kopie">${q.am ? 'Nochmal schicken' : 'Trotzdem schicken'}</button></p>`;
 }
 
