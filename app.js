@@ -145,7 +145,7 @@ async function start() {
 function bogenStart(vorgabe = null) {
   letzteEingabe = Date.now();
   bogen = { schritt: 0, kundeId: vorgabe?.id || null, a: { vorname: '', nachname: '', geburt: '', telefon: '', email: '', ...(vorgabe?.a || {}) },
-    antworten: FRAGEN.map(() => null), bemerkung: '', erklaerungen: ERKLAERUNGEN.map(() => false), striche: [], breite: 1 };
+    antworten: FRAGEN.map(() => null), bemerkung: '', erklaerungen: ERKLAERUNGEN.map(() => false), striche: [], kopie: false, breite: 1 };
   bogenZeigen();
 }
 const SCHRITTE = ['angaben', 'fragen0', 'fragen1', 'fragen2', 'pruefen', 'erklaerung', 'unterschrift'];
@@ -179,7 +179,7 @@ function pruefeAngaben(a) {
   if (a.email && !/^\S+@\S+\.\S+$/.test(a.email)) return 'Bitte prüf die E-Mail-Adresse. Du kannst das Feld auch leer lassen.';
 }
 const angabenFelder = a => h`<div class="zweier">${eingabe('vorname', 'Vorname', a.vorname, 'autocapitalize="words"')}${eingabe('nachname', 'Nachname', a.nachname, 'autocapitalize="words"')}
-  ${geburtFelder(a.geburt)}${eingabe('telefon', 'Telefon', a.telefon, 'inputmode="tel"')}${eingabe('email', 'E-Mail (freiwillig)', a.email, 'inputmode="email" autocapitalize="off"')}</div>`;
+  ${geburtFelder(a.geburt)}${eingabe('telefon', 'Telefon', a.telefon, 'inputmode="tel"')}${eingabe('email', 'E-Mail (freiwillig, auch für deine Kopie)', a.email, 'inputmode="email" autocapitalize="off"')}</div>`;
 
 function bogenZeigen() {
   const b = bogen, s = SCHRITTE[b.schritt]; merke = () => {};
@@ -227,7 +227,9 @@ function unterschriftZeigen() {
   };
   const laenge = () => b.striche.reduce((l, s) => l + s.reduce((n, q, i) => i ? n + Math.hypot(q[0] - s[i - 1][0], q[1] - s[i - 1][1]) : 0, 0), 0);
   bogenRahmen('Deine Unterschrift', h`<p>Niederkassel-Rheidt, ${datum(heute())}</p><div class="unterschrift"><canvas aria-label="Unterschriftsfeld"></canvas><span>Bitte hier mit Finger oder Stift unterschreiben</span></div>
-    <button type="button" class="leise" data-a="leeren">Neu unterschreiben</button>`, {
+    <button type="button" class="leise" data-a="leeren">Neu unterschreiben</button>
+    ${b.a.email && h`<button type="button" class="haken ${b.kopie ? 'an' : ''}" role="checkbox" aria-checked="${String(b.kopie)}" data-a="kopie"><i></i><span><b>Kopie per E-Mail (freiwillig)</b>Schickt mir den Text, den ich unterschreibe, an ${b.a.email}. Meine Antworten zur Gesundheit stehen nicht in der Mail.</span></button>`}`, {
+    kopie: el => { b.kopie = !b.kopie; el.classList.toggle('an', b.kopie); el.setAttribute('aria-checked', b.kopie); },
     leeren: () => { b.striche = []; zeichne(); },
     weiter: async () => {
       if (laenge() < 0.15) return fehler('Bitte unterschreib noch im Feld.');
@@ -236,7 +238,7 @@ function unterschriftZeigen() {
       b.striche.forEach(s => malen(gx, s, 800));
       const eid = id(), jetzt = new Date().toISOString();
       const paket = { kundeId: b.kundeId, angaben: b.a, bogen: { id: eid, am: jetzt, stand: BOGEN_STAND, name: vollname(b.a), geburt: b.a.geburt,
-        antworten: FRAGEN.map((f, i) => ({ frage: f, ja: b.antworten[i] })), bemerkung: b.bemerkung, wichtig: WICHTIG, erklaerungen: ERKLAERUNGEN.map(e => e.text), ort: 'Niederkassel-Rheidt', unterschrift: g.toDataURL('image/png') } };
+        antworten: FRAGEN.map((f, i) => ({ frage: f, ja: b.antworten[i] })), bemerkung: b.bemerkung, wichtig: WICHTIG, erklaerungen: ERKLAERUNGEN.map(e => e.text), ort: 'Niederkassel-Rheidt', unterschrift: g.toDataURL('image/png'), ...(b.kopie && b.a.email ? { kopie: { wunsch: true } } : {}) } };
       const p = await K.einwerfen(tresor.pub, paket, 'eingang:' + eid);
       await D.schreibe(s => s.eingang.put({ id: eid, am: jetzt, ...p }));
       danke(b.antworten.some(Boolean));
@@ -390,16 +392,17 @@ const sicherungFaellig = () => status.geaendert && kunden.size && (!status.gesic
 let neueFassung = null;
 
 function kartei() {
-  const frist = [...kunden.values()].filter(fristVorbei), kasse = [...kunden.values()].filter(kasseOffen);
+  const frist = [...kunden.values()].filter(fristVorbei), kasse = [...kunden.values()].filter(kasseOffen), kopien = [...kunden.values()].filter(kopieOffen);
   zeige(h`${teamKopf()}<section class="blatt weit"><div class="zeile"><h1>Kundenkartei</h1><button class="gold" data-a="neu">Neuer Fragebogen</button></div>
     ${defekt ? h`<div class="hinweis rot"><b>${defekt} Einträge lassen sich nicht lesen.</b> Bitte nichts löschen und die letzte Sicherung bereithalten.</div>` : ''}
     ${sicherungFaellig() ? h`<div class="hinweis zeile"><span><b>Sicherung ist fällig.</b> ${status.gesichert ? `Letzte: ${zeitpunkt(status.gesichert)}` : 'Es gibt noch keine.'}</span><button data-a="sichern">Jetzt sichern</button></div>` : ''}
     ${frist.length ? h`<div class="hinweis zeile"><span><b>Löschfrist erreicht:</b> ${frist.length} ${frist.length === 1 ? 'Kunde' : 'Kunden'} (3 Jahre nach dem letzten Termin, ohne Termin nach 6 Monaten). Bitte ansehen und löschen.</span><button data-a="fristen">Ansehen</button></div>` : ''}
     ${kasse.length ? h`<div class="hinweis zeile"><span><b>${kasse.length} ${kasse.length === 1 ? 'Kunde fehlt' : 'Kunden fehlen'} noch in der Kasse.</b></span><button data-a="kasse">An die Kasse schicken</button></div>` : ''}
+    ${kopien.length ? h`<div class="hinweis zeile"><span><b>${kopien.length} ${kopien.length === 1 ? 'Kunde wartet' : 'Kunden warten'} auf die Kopie per E-Mail.</b></span><button data-a="kopien">Ansehen</button></div>` : ''}
     ${neueFassung ? h`<div class="hinweis zeile"><span><b>Neue Fassung der App ist da.</b> Die Kartei bleibt erhalten.</span><button data-a="fassung">Übernehmen</button></div>` : ''}
     <label class="suche"><span class="vh">Suche</span><input type="search" placeholder="Name, Telefon oder Geburtsdatum suchen" value="${suche}" data-i="suche" autocomplete="off" autocorrect="off" spellcheck="false"></label>
-    <div class="chips">${[['alle', 'Alle'], ['rot', 'Nicht starten'], ['heute', 'Heute'], ['frist', 'Löschfrist']].map(([w, t]) => h`<button data-a="filter" data-w="${w}" aria-pressed="${filter === w}" class="${filter === w ? 'an' : ''}">${t}</button>`)}</div>
-    <div id="treffer"></div></section>`, { ...teamAktionen, neu: () => sperren(() => bogenStart()), fristen: () => { filter = 'frist'; kartei(); }, kasse: () => kasseAusgeben(kasse), fassung: () => neueFassung.postMessage('uebernehmen'),
+    <div class="chips">${[['alle', 'Alle'], ['rot', 'Nicht starten'], ['heute', 'Heute'], ['frist', 'Löschfrist'], ...(kopien.length || filter === 'kopie' ? [['kopie', 'Kopie offen']] : [])].map(([w, t]) => h`<button data-a="filter" data-w="${w}" aria-pressed="${filter === w}" class="${filter === w ? 'an' : ''}">${t}</button>`)}</div>
+    <div id="treffer"></div></section>`, { ...teamAktionen, neu: () => sperren(() => bogenStart()), fristen: () => { filter = 'frist'; kartei(); }, kopien: () => { if (kopien.length === 1) return kundeZeigen(kopien[0].id); suche = ''; filter = 'kopie'; kartei(); }, kasse: () => kasseAusgeben(kasse), fassung: () => neueFassung.postMessage('uebernehmen'),
     suche: el => { suche = el.value; treffer(); }, filter: el => { filter = el.dataset.w; kartei(); }, kunde: el => kundeZeigen(el.dataset.id) });
   treffer();
 }
@@ -407,7 +410,7 @@ function treffer() {
   const w = suche.trim().split(/\s+/).map(normal).filter(Boolean);
   const l = [...kunden.values()].filter(k => {
     const a = k.angaben, text = [normal(a.vorname), normal(a.nachname), a.telefon.replace(/\D/g, ''), normal(datum(a.geburt)), a.geburt.replace(/\D/g, ''), normal(k.karte.nr)];
-    return w.every(s => text.some(t => t.includes(s))) && (filter === 'alle' || (filter === 'rot' && lage(k).sperre) || (filter === 'frist' && fristVorbei(k)) || (filter === 'heute' && letzterTag(k) === heute()));
+    return w.every(s => text.some(t => t.includes(s))) && (filter === 'alle' || (filter === 'rot' && lage(k).sperre) || (filter === 'frist' && fristVorbei(k)) || (filter === 'kopie' && kopieOffen(k)) || (filter === 'heute' && letzterTag(k) === heute()));
   }).sort((a, b) => w.length || filter === 'alle' ? a.angaben.nachname.localeCompare(b.angaben.nachname, 'de') || a.angaben.vorname.localeCompare(b.angaben.vorname, 'de') : letzterTag(b).localeCompare(letzterTag(a)));
   $('#treffer').innerHTML = teil(l.length ? h`<p class="klein">${l.length} ${l.length === 1 ? 'Kunde' : 'Kunden'}</p><div class="reihen">${l.map(k => { const g = lage(k), s = nachDatum(k.sitzungen)[0]; return h`<button class="reihe" data-a="kunde" data-id="${k.id}"><span><b>${k.angaben.nachname}, ${k.angaben.vorname}</b><small>geb. ${datum(k.angaben.geburt)}</small></span><span class="mitte">${s ? h`Letzter Termin<small>${datum(s.datum)}</small>` : h`Noch kein Termin`}</span><em class="marke ${g.farbe}">${g.kurz}</em></button>`; })}</div>`
     : h`<p class="leer">${kunden.size ? 'Niemand gefunden.' : 'Noch keine Kunden. Nach dem ersten Fragebogen steht hier die Karte.'}</p>`);
@@ -432,6 +435,32 @@ function kasseForm(k) {
   } });
 }
 
+/* ---------- Kopie per E-Mail ---------- */
+// Öffnet nur die Mail-App mit fertigem Text, verschickt wird dort von Hand. Nie Antworten, Geburtsdatum oder Termine: Mails sind nicht sicher genug für Gesundheitsangaben
+const kopieOffen = k => !!k.angaben.email && !!k.boegen[0]?.kopie?.wunsch && !k.boegen[0].kopie.am;
+function kopieText(k, b) {
+  return [`Hallo ${k.angaben.vorname},`, `hier ist die Kopie deiner Erklärung zur Pressotherapie im Sonnencenter Rheidt. Unterschrieben hast du sie am ${zeitpunkt(b.am)}.`,
+    'DAS HAST DU BESTÄTIGT', ...b.erklaerungen.map((t, i) => `${i + 1}. ${t}`),
+    'Deine Antworten zur Gesundheit schicken wir aus Sicherheitsgründen nicht per E-Mail. Du bekommst sie auf Wunsch bei uns ausgedruckt.',
+    ...(b.stand === BOGEN_STAND ? ['INFORMATIONEN ZUM DATENSCHUTZ', ...DATENSCHUTZ_INFO.map(([t, x]) => `${t}: ${x}`)] : []),
+    'Liebe Grüße\nSascha Bodnar', 'Sonnencenter Rheidt\nMarktstr. 33 - 53859 Niederkassel\nTelefon: 02208 9337181\nE-Mail: sonnencenter-rheidt@outlook.de\nWeb: www.sonnencenter-rheidt.de'].join('\n\n');
+}
+async function kopieOeffnen(k) {
+  const b = k.boegen[0], l = document.createElement('a');
+  l.href = `mailto:${encodeURIComponent(k.angaben.email).replace(/%40/g, '@')}?subject=${encodeURIComponent('Deine Kopie: Erklärung zur Pressotherapie')}&body=${encodeURIComponent(kopieText(k, b).replace(/\n/g, '\r\n'))}`;
+  l.click();
+  await aendere(k, n => { n.boegen[0].kopie = { ...n.boegen[0].kopie, geoeffnet: new Date().toISOString() }; });
+  if (offen) kundeZeigen(k.id);
+}
+async function kopieFertig(k) { await aendere(k, n => { const q = n.boegen[0].kopie; q.am = new Date().toISOString(); q.an = n.angaben.email; delete q.geoeffnet; }); kundeZeigen(k.id); toast('Gemerkt: Kopie ist verschickt.'); }
+function kopieFeld(k) {
+  const b = k.boegen[0], q = b?.kopie || {}; if (!b) return '';
+  if (!k.angaben.email) return h`<p class="klein">Kopie per E-Mail: Dafür fehlt die Adresse. Trag sie oben über „Ändern“ ein.</p>`;
+  if (q.geoeffnet) return h`<div class="hinweis zeile"><span><b>Ist die Kopie verschickt?</b> Die Mail an ${k.angaben.email} wurde am ${zeitpunkt(q.geoeffnet)} geöffnet.</span><span class="paar"><button data-a="kopie">Nochmal öffnen</button><button class="gold" data-a="kopiefertig">Ja, verschickt</button></span></div>`;
+  if (kopieOffen(k)) return h`<div class="hinweis zeile"><span><b>Möchte eine Kopie per E-Mail.</b> An ${k.angaben.email}, ohne Gesundheitsangaben.</span><button class="gold" data-a="kopie">E-Mail öffnen</button></div>`;
+  return h`<p class="klein">${q.am ? `Kopie am ${zeitpunkt(q.am)} an ${q.an} verschickt.` : 'Keine Kopie per E-Mail gewünscht.'} <button class="link" data-a="kopie">${q.am ? 'Nochmal schicken' : 'Trotzdem schicken'}</button></p>`;
+}
+
 /* ---------- Kunde ---------- */
 const wertText = w => w.name === 'Programm' && PROGRAMM_KURZ[w.wert] ? `${w.wert} (${PROGRAMM_KURZ[w.wert]})` : `${w.wert}${w.einheit ? ' ' + w.einheit : ''}`;
 const felderText = s => s.werte.map(w => `${w.name}: ${wertText(w)}`);
@@ -449,14 +478,14 @@ function kundeZeigen(kid) {
     <div><h2>10er-Karte</h2>${k.karte.nr ? h`<p><b>PT-${k.karte.nr}</b>${k.karte.am ? h`<br>ausgegeben ${datum(k.karte.am)}, gültig bis ${datum(plusMonate(k.karte.am, 12))}` : ''}<br>${kartenZahl(k)} von 10 hier eingetragen</p>${k.karte.am && plusMonate(k.karte.am, 12) < heute() ? h`<p class="achtung">Karte ist abgelaufen.</p>` : ''}<p class="klein">Es zählt immer die gestempelte Papierkarte.</p>` : h`<p class="klein">Keine eingetragen.</p>`}<button data-a="karte">${k.karte.nr ? 'Ändern' : 'Karte eintragen'}</button></div>
     <div><h2>Kasse</h2><p>${k.kasse?.nr ? h`<b>Kundennummer ${k.kasse.nr}</b>` : k.kasse ? `Am ${datum(tagIso(new Date(k.kasse.am)))} an die Kasse geschickt, Nummer fehlt noch.` : kasseErlaubt(k) ? 'Noch nicht in der Kasse.' : g.sperre ? 'Erst, wenn die Anwendung möglich ist.' : 'Erst nach einem neuen Bogen möglich, der alte nennt diesen Weg nicht.'}</p><button data-a="kassennr">${k.kasse?.nr ? 'Ändern' : 'Kundennummer eintragen'}</button></div></div>
     <h2>Verlauf</h2>${s.length ? h`<div class="reihen">${s.map(x => h`<button class="reihe verlauf" data-a="bearbeiten" data-id="${x.id}"><b>${datum(x.datum)}</b><span>${felderText(x).join(' · ')}${x.notiz ? h`<small>${x.notiz}</small>` : ''}</span><small>${x.kuerzel}${x.karte ? h`<br>PT-${x.karte}` : ''}</small></button>`)}</div>` : h`<p class="klein">Noch keine Termine.</p>`}
-    <h2>Bögen</h2><div class="reihen">${k.boegen.map((x, i) => h`<button class="reihe" data-a="bogen" data-id="${x.id}"><b>${zeitpunkt(x.am)}</b><span>${jaListe(x).length ? `${jaListe(x).length}× ja` : 'alles nein'}</span><small>${i ? 'früher' : 'aktuell'}</small></button>`)}</div>
+    <h2>Bögen</h2><div class="reihen">${k.boegen.map((x, i) => h`<button class="reihe" data-a="bogen" data-id="${x.id}"><b>${zeitpunkt(x.am)}</b><span>${jaListe(x).length ? `${jaListe(x).length}× ja` : 'alles nein'}</span><small>${i ? 'früher' : 'aktuell'}</small></button>`)}</div>${kopieFeld(k)}
     <h2>Datenschutz</h2><div class="knoepfe links"><button data-a="auskunft">Auskunft als PDF</button><button class="gefahr" data-a="loeschen">Widerruf / Kunde löschen</button></div></section>`, {
     ...teamAktionen, sitzung: () => sitzungForm(k), bearbeiten: el => sitzungForm(k, k.sitzungen.find(x => x.id === el.dataset.id)),
     erneuern: async () => { if (await frage(`${GERAET} an den Kunden geben?`, 'Die Kartei wird gesperrt. Name und Kontakt sind schon eingetragen, die Fragen beantwortet der Kunde neu.', 'Ja, Bogen öffnen')) await sperren(() => bogenStart({ id: k.id, a: { ...a } })); },
     kontakt: () => kontaktForm(k), karte: () => karteForm(k), kassennr: () => kasseForm(k), abklaerung: () => abklaerungForm(k), bogen: el => bogenAnsehen(k, k.boegen.find(x => x.id === el.dataset.id)),
     zusammen: el => zusammenfuehren(k, kunden.get(el.dataset.id)),
     andere: async el => { await aendere(k, n => { n.keineDoppelten = [...(n.keineDoppelten || []), el.dataset.id]; }); const q = kunden.get(el.dataset.id); if (q) await aendere(q, n => { n.keineDoppelten = [...(n.keineDoppelten || []), k.id]; }); kundeZeigen(k.id); },
-    auskunft: () => auskunft(k),
+    auskunft: () => auskunft(k), kopie: () => kopieOeffnen(k), kopiefertig: () => kopieFertig(k),
     loeschen: async () => {
       if (!await frage(`${vollname(a)} löschen?`, `Kontakt, Bögen, Unterschrift und alle Termine werden endgültig gelöscht. Das lässt sich nicht rückgängig machen.${k.kasse ? ` In der Kasse steht er weiter${k.kasse.nr ? ' als Nr. ' + k.kasse.nr : ''}, dort bitte getrennt löschen.` : ''} Möchte der Kunde vorher eine Auskunft, erstell sie zuerst.`, 'Endgültig löschen', 'Abbrechen', true)) return;
       await speichereKunden([], { loeschen: [k.id] }); kartei();
@@ -571,6 +600,7 @@ async function auskunft(k) {
     p.titel(`Fragebogen vom ${zeitpunkt(b.am)}`); p.text(`Name im Bogen: ${b.name}, geboren ${datum(b.geburt)}${b.wunsch ? `\nWunsch: ${b.wunsch}` : ''}`, { ab: 10 });
     b.antworten.forEach((x, i) => { p.text(`${i + 1}. ${x.frage}`, { ab: 0 }); p.text(`Antwort: ${x.ja ? 'ja' : 'nein'}${i === FRAGE_MIT_TEXT && b.bemerkung ? ` („${b.bemerkung}“)` : ''}`, { fett: x.ja, ein: 34, ab: 8 }); });
     p.text('Bestätigt und eingewilligt:', { fett: true }); b.erklaerungen.forEach(t => p.text('• ' + t, { ab: 4 })); p.text(`${b.ort}, ${zeitpunkt(b.am)}`); await p.bild(b.unterschrift, 460);
+    if (b.kopie?.am) p.text(`Kopie der Erklärung per E-Mail an ${b.kopie.an}, ${zeitpunkt(b.kopie.am)}.`);
     if (b.abklaerung) p.text(`Ärztliche Abklärung: ${b.abklaerung.ergebnis === 'ja' ? 'geeignet' : 'nicht geeignet'}, Rückmeldung vom ${datum(b.abklaerung.am)}, eingetragen von ${b.abklaerung.kuerzel}.${b.abklaerung.notiz ? ` Notiz: ${b.abklaerung.notiz}` : ''}`);
   }
   p.titel('Termine und Einstellungen'); if (!k.sitzungen.length) p.text('Noch keine Termine.');
