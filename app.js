@@ -228,7 +228,7 @@ function unterschriftZeigen() {
   const laenge = () => b.striche.reduce((l, s) => l + s.reduce((n, q, i) => i ? n + Math.hypot(q[0] - s[i - 1][0], q[1] - s[i - 1][1]) : 0, 0), 0);
   bogenRahmen('Deine Unterschrift', h`<p>Niederkassel-Rheidt, ${datum(heute())}</p><div class="unterschrift"><canvas aria-label="Unterschriftsfeld"></canvas><span>Bitte hier mit Finger oder Stift unterschreiben</span></div>
     <button type="button" class="leise" data-a="leeren">Neu unterschreiben</button>
-    ${b.a.email && h`<button type="button" class="haken ${b.kopie ? 'an' : ''}" role="checkbox" aria-checked="${String(b.kopie)}" data-a="kopie"><i></i><span><b>Kopie per E-Mail (freiwillig)</b>Schickt mir die unterschriebene Erklärung als PDF an ${b.a.email}. Meine Antworten zur Gesundheit stehen nicht darin.</span></button>`}`, {
+    ${b.a.email && h`<button type="button" class="haken ${b.kopie ? 'an' : ''}" role="checkbox" aria-checked="${String(b.kopie)}" data-a="kopie"><i></i><span><b>Kopie per E-Mail (freiwillig)</b>Schickt mir den ganzen Bogen mit meinen Antworten zur Gesundheit und meiner Unterschrift als PDF an ${b.a.email}. Ich weiß, dass eine normale E-Mail nicht so geschützt ist wie ein verschlossener Brief. Auf Wunsch bekomme ich die Kopie stattdessen ausgedruckt.</span></button>`}`, {
     kopie: el => { b.kopie = !b.kopie; el.classList.toggle('an', b.kopie); el.setAttribute('aria-checked', b.kopie); },
     leeren: () => { b.striche = []; zeichne(); },
     weiter: async () => {
@@ -238,7 +238,7 @@ function unterschriftZeigen() {
       b.striche.forEach(s => malen(gx, s, 800));
       const eid = id(), jetzt = new Date().toISOString();
       const paket = { kundeId: b.kundeId, angaben: b.a, bogen: { id: eid, am: jetzt, stand: BOGEN_STAND, name: vollname(b.a), geburt: b.a.geburt,
-        antworten: FRAGEN.map((f, i) => ({ frage: f, ja: b.antworten[i] })), bemerkung: b.bemerkung, wichtig: WICHTIG, erklaerungen: ERKLAERUNGEN.map(e => e.text), ort: 'Niederkassel-Rheidt', unterschrift: g.toDataURL('image/png'), ...(b.kopie && b.a.email ? { kopie: { wunsch: true } } : {}) } };
+        antworten: FRAGEN.map((f, i) => ({ frage: f, ja: b.antworten[i] })), bemerkung: b.bemerkung, wichtig: WICHTIG, erklaerungen: ERKLAERUNGEN.map(e => e.text), ort: 'Niederkassel-Rheidt', unterschrift: g.toDataURL('image/png'), ...(b.kopie && b.a.email ? { kopie: { wunsch: true, ganz: true } } : {}) } };
       const p = await K.einwerfen(tresor.pub, paket, 'eingang:' + eid);
       await D.schreibe(s => s.eingang.put({ id: eid, am: jetzt, ...p }));
       danke(b.antworten.some(Boolean));
@@ -436,15 +436,21 @@ function kasseForm(k) {
 }
 
 /* ---------- Kopie per E-Mail ---------- */
-// Öffnet nur die Mail-App mit fertigem Text, verschickt wird dort von Hand. Nie Antworten, Geburtsdatum oder Termine: Mails sind nicht sicher genug für Gesundheitsangaben
+// Öffnet nur die Mail-App mit fertigem Text, verschickt wird dort von Hand. Antworten und Geburtsdatum nur, wenn der Kunde genau das angekreuzt hat (kopie.ganz, ab 1.9.0). Im Mailtext nie Gesundheitsangaben
 const kopieOffen = k => !!k.angaben.email && !!k.boegen[0]?.kopie?.wunsch && !k.boegen[0].kopie.am;
 async function kopieDatei(b) {
   const p = new Pdf('Sonnencenter Rheidt · Marktstraße 33 · 53859 Niederkassel-Rheidt · 02208 9337181');
   await p.bild('logo.svg', 330); p.y += 14; p.text('Erklärung zur Pressotherapie', { gr: 42, serif: true, ab: 4 });
   p.text('Kopie für dich. Wellness-Anwendung, keine medizinische Behandlung.', { gr: 21, farbe: '#6b5e50' });
+  if (b.kopie?.ganz) {
+    p.text(`Name: ${b.name}\nGeburtsdatum: ${datum(b.geburt)}${b.wunsch ? `\nWunsch: ${b.wunsch}` : ''}`, { ab: 4 });
+    p.titel('Deine Antworten');
+    b.antworten.forEach((x, i) => { p.platz(100); p.text(`${i + 1}. ${x.frage}`, { ab: 0 }); p.text(`Antwort: ${x.ja ? 'ja' : 'nein'}${i === FRAGE_MIT_TEXT && b.bemerkung ? ` („${b.bemerkung}“)` : ''}`, { fett: true, ein: 34, ab: 8 }); });
+    p.platz(130); if (b.wichtig) p.text(b.wichtig, { gr: 21, farbe: '#6b5e50' });
+  }
   p.titel('Das hast du bestätigt'); b.erklaerungen.forEach((t, i) => p.text(`${i + 1}. ${t}`, { ab: 10 }));
   p.platz(300); p.text(`${b.ort}, ${zeitpunkt(b.am)}`, { ab: 4 }); await p.bild(b.unterschrift, 420); p.text(b.name, { fett: true });
-  p.text('Deine Antworten zu den Gesundheitsfragen stehen aus Sicherheitsgründen nicht in dieser Kopie. Du bekommst sie auf Wunsch bei uns ausgedruckt.', { gr: 21, farbe: '#6b5e50' });
+  if (!b.kopie?.ganz) p.text('Deine Antworten zu den Gesundheitsfragen stehen aus Sicherheitsgründen nicht in dieser Kopie. Du bekommst sie auf Wunsch bei uns ausgedruckt.', { gr: 21, farbe: '#6b5e50' });
   if (b.stand === BOGEN_STAND) { p.titel('Informationen zum Datenschutz'); DATENSCHUTZ_INFO.forEach(([t, x]) => { p.text(t, { fett: true, ab: 0 }); p.text(x, { ab: 8 }); }); }
   return new File([await p.fertig()], `Pressotherapie_Erklaerung_${tagIso(new Date(b.am))}.pdf`, { type: 'application/pdf' });
 }
@@ -461,7 +467,7 @@ async function kopieOeffnen(k) {
   const link = `mailto:${encodeURIComponent(mail).replace(/%40/g, '@')}?subject=${encodeURIComponent(betreff)}&body=${encodeURIComponent(text.replace(/\n/g, '\r\n'))}`;
   const merken = () => aendere(kunden.get(k.id), n => { n.boegen[0].kopie = { ...n.boegen[0].kopie, geoeffnet: new Date().toISOString() }; });
   const kopiere = async (t, el) => { await navigator.clipboard.writeText(t); el.textContent = 'Ist kopiert'; return false; };
-  dialog(h`<h2>Kopie schicken</h2><p>An <b class="markierbar">${mail}</b></p>${teilbar ? h`<button class="gold gross" data-a="waehlen">PDF mit Outlook schicken</button><p class="klein">${ANDROID ? h`Dann unten <b>Sonnencenter Mail</b> antippen, keinen der Namen darüber. Outlook geht auf, Adresse, Text und PDF sind schon drin. Nur noch senden.` : h`Dann <b>Outlook</b> wählen. PDF und Text sind schon drin. Die Adresse vom Kunden ist kopiert: bei „An“ lange tippen und einfügen.`}</p>
+  dialog(h`<h2>Kopie schicken</h2><p>An <b class="markierbar">${mail}</b></p>${k.boegen[0].kopie?.ganz ? h`<p class="hinweis">Mit Antworten zur Gesundheit: Adresse genau prüfen. Nach dem Senden die Mail in Outlook unter „Gesendet“ löschen.</p>` : h`<p class="klein">Ohne Antworten zur Gesundheit, dafür liegt keine Zustimmung vor.</p>`}${teilbar ? h`<button class="gold gross" data-a="waehlen">PDF mit Outlook schicken</button><p class="klein">${ANDROID ? h`Dann unten <b>Sonnencenter Mail</b> antippen, keinen der Namen darüber. Outlook geht auf, Adresse, Text und PDF sind schon drin. Nur noch senden.` : h`Dann <b>Outlook</b> wählen. PDF und Text sind schon drin. Die Adresse vom Kunden ist kopiert: bei „An“ lange tippen und einfügen.`}</p>
     <h3>Klappt das nicht?</h3>` : ''}<p class="klein">Ist Presso angeheftet, zuerst lösen. Sonst PDF ablegen, E-Mail öffnen und es dort über die Büroklammer aus Downloads anhängen. Danach das PDF in Downloads löschen.</p>
     <div class="paar"><button data-a="ablegen">1. PDF ablegen</button><a class="knopf hell" href="${link}" data-a="mail">2. E-Mail öffnen</a><button data-a="adresse">Adresse kopieren</button></div>
     <div class="knoepfe"><button data-a="spaeter">Schließen</button><button data-a="fertig">Ja, verschickt</button></div>`, {
@@ -476,7 +482,7 @@ function kopieFeld(k) {
   const b = k.boegen[0], q = b?.kopie || {}; if (!b) return '';
   if (!k.angaben.email) return h`<p class="klein">Kopie per E-Mail: Dafür fehlt die Adresse. Trag sie oben über „Ändern“ ein.</p>`;
   if (q.geoeffnet) return h`<div class="hinweis zeile"><span><b>Ist die Kopie verschickt?</b> Die Mail an ${k.angaben.email} wurde am ${zeitpunkt(q.geoeffnet)} geöffnet.</span><span class="paar"><button data-a="kopie">Nochmal öffnen</button><button class="gold" data-a="kopiefertig">Ja, verschickt</button></span></div>`;
-  if (kopieOffen(k)) return h`<div class="hinweis zeile"><span><b>Möchte eine Kopie per E-Mail.</b> An ${k.angaben.email}, ohne Gesundheitsangaben.</span><button class="gold" data-a="kopie">Kopie schicken</button></div>`;
+  if (kopieOffen(k)) return h`<div class="hinweis zeile"><span><b>Möchte eine Kopie per E-Mail.</b> An ${k.angaben.email}, ${q.ganz ? 'ganzer Bogen mit Antworten' : 'ohne Gesundheitsangaben'}.</span><button class="gold" data-a="kopie">Kopie schicken</button></div>`;
   return h`<p class="klein">${q.am ? `Kopie am ${zeitpunkt(q.am)} an ${q.an} verschickt.` : 'Keine Kopie per E-Mail gewünscht.'} <button class="link" data-a="kopie">${q.am ? 'Nochmal schicken' : 'Trotzdem schicken'}</button></p>`;
 }
 
