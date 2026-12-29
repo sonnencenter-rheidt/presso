@@ -1,7 +1,9 @@
 // Inhalt des Bogens, Wortlaut wie der Papierbogen.
 // Wird hier etwas geändert: BOGEN_STAND anpassen. Alte Bögen behalten den Wortlaut, der unterschrieben wurde.
-export const FASSUNG = '1.4.2';
-export const BOGEN_STAND = '2026-12-29';
+export const FASSUNG = '1.5.0';
+export const BOGEN_STAND = '2026-12-29.2';
+// Erst ab diesem Wortlaut steht die Übernahme in die Kasse im Bogen. Ältere Bögen werden nicht übergeben
+export const KASSE_AB = '2026-12-29.2';
 
 export const FRAGEN = [
   'Bist du schwanger oder stillst du?',
@@ -29,16 +31,16 @@ export const ERKLAERUNGEN = [
   { titel: 'Wahrheitsgemäß', text: 'Ich habe die Fragen wahrheitsgemäß beantwortet und sage vor dem nächsten Termin Bescheid, wenn sich etwas ändert.' },
   { titel: 'Wellness-Anwendung', text: 'Mir ist bekannt: Die Pressotherapie ist eine Wellness-Anwendung und keine medizinische Behandlung. Sie ersetzt keine ärztliche Untersuchung oder Therapie. Wenn ich mich während der Anwendung unwohl fühle, sage ich sofort Bescheid.' },
   { titel: 'Hygiene', text: 'Während der Anwendung trage ich eine saubere lange Leggings oder die Einweg-Hygienehose vom Studio.' },
-  { titel: 'Datenschutz', text: 'Ich willige ein, dass das Sonnencenter Rheidt meine Angaben, auch die zu meiner Gesundheit, nur für die sichere Durchführung der Anwendung speichert. Die Daten werden nicht weitergegeben und spätestens 3 Jahre nach meiner letzten Anwendung vernichtet, ohne Anwendung nach 6 Monaten. Ich kann die Einwilligung jederzeit widerrufen. Ohne diese Angaben ist die Anwendung leider nicht möglich.' },
+  { titel: 'Datenschutz', text: 'Ich willige ein, dass das Sonnencenter Rheidt meine Angaben, auch die zu meiner Gesundheit, nur für die sichere Durchführung der Anwendung speichert. Die Gesundheitsangaben werden nicht weitergegeben. Der Bogen wird spätestens 3 Jahre nach meiner letzten Anwendung vernichtet, ohne Anwendung nach 6 Monaten. Name, Geburtsdatum und Kontaktdaten übernimmt das Studio zum Abrechnen auch in seine Kasse, die Gesundheitsangaben nicht. Ich kann die Einwilligung jederzeit widerrufen. Ohne diese Angaben ist die Anwendung leider nicht möglich.' },
 ];
 
 export const DATENSCHUTZ_INFO = [
   ['Verantwortlich', 'Sascha Bodnar, Sonnencenter Rheidt, Marktstraße 33, 53859 Niederkassel, Telefon 02208 9337181, sonnencenter-rheidt@outlook.de'],
-  ['Wofür', 'Nur damit wir die Anwendung sicher durchführen können: prüfen, ob etwas dagegen spricht, dich wiederfinden und deine Einstellungen beim nächsten Mal übernehmen. Keine Werbung.'],
-  ['Grundlage', 'Deine ausdrückliche Einwilligung (Art. 6 Abs. 1 lit. a und Art. 9 Abs. 2 lit. a DSGVO). Sie ist freiwillig.'],
+  ['Wofür', 'Nur damit wir die Anwendung sicher durchführen können: prüfen, ob etwas dagegen spricht, dich wiederfinden und deine Einstellungen beim nächsten Mal übernehmen. Name, Geburtsdatum, Telefon und E-Mail nutzen wir auch, um dich in unserer Kasse anzulegen und abzurechnen. Keine Werbung.'],
+  ['Grundlage', 'Deine ausdrückliche Einwilligung (Art. 6 Abs. 1 lit. a und Art. 9 Abs. 2 lit. a DSGVO). Sie ist freiwillig. Für das Abrechnen in der Kasse: Vertrag mit dir (Art. 6 Abs. 1 lit. b DSGVO).'],
   ['Was', 'Deine Angaben in diesem Bogen mit Unterschrift sowie Datum, Einstellungen und Notizen zu deinen Terminen.'],
-  ['Wo', 'Verschlüsselt auf dem Gerät im Studio und in einer verschlüsselten Sicherung. Zugriff hat nur das Studio-Team.'],
-  ['Wie lange', 'Spätestens 3 Jahre nach deiner letzten Anwendung werden die Daten gelöscht. Kommt es zu keiner Anwendung, löschen wir sie nach 6 Monaten.'],
+  ['Wo', 'Verschlüsselt auf dem Gerät im Studio und in einer verschlüsselten Sicherung. Zugriff hat nur das Studio-Team. Name, Geburtsdatum und Kontaktdaten stehen zusätzlich in unserem Kassensystem Speedy, deine Gesundheitsangaben nie.'],
+  ['Wie lange', 'Spätestens 3 Jahre nach deiner letzten Anwendung werden die Daten gelöscht. Kommt es zu keiner Anwendung, löschen wir sie nach 6 Monaten. Belege aus der Kasse müssen wir so lange aufheben, wie es das Gesetz verlangt.'],
   ['Deine Rechte', 'Du kannst jederzeit Auskunft, Berichtigung oder Löschung verlangen, die Verarbeitung einschränken lassen, deine Daten mitnehmen und deine Einwilligung für die Zukunft widerrufen. Sag uns einfach Bescheid. Beschweren kannst du dich bei der Landesbeauftragten für Datenschutz und Informationsfreiheit Nordrhein-Westfalen.'],
 ];
 

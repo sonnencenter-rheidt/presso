@@ -1,7 +1,7 @@
 import * as K from './krypto.js';
 import * as D from './speicher.js';
 import { Pdf } from './pdf.js';
-import { FASSUNG, BOGEN_STAND, FRAGEN, FRAGE_MIT_TEXT, FRAGE_SEITEN, FESTER_AUSSCHLUSS, WICHTIG, ERKLAERUNGEN, DATENSCHUTZ_INFO,
+import { FASSUNG, BOGEN_STAND, KASSE_AB, FRAGEN, FRAGE_MIT_TEXT, FRAGE_SEITEN, FESTER_AUSSCHLUSS, WICHTIG, ERKLAERUNGEN, DATENSCHUTZ_INFO,
   STANDARD_FELDER, ERSTER_VORSCHLAG, PROGRAMM_INFO, PROGRAMM_KURZ } from './bogen.js';
 
 /* ---------- Werkzeug ---------- */
@@ -389,15 +389,16 @@ const sicherungFaellig = () => status.geaendert && kunden.size && (!status.gesic
 let neueFassung = null;
 
 function kartei() {
-  const frist = [...kunden.values()].filter(fristVorbei);
+  const frist = [...kunden.values()].filter(fristVorbei), kasse = [...kunden.values()].filter(kasseOffen);
   zeige(h`${teamKopf()}<section class="blatt weit"><div class="zeile"><h1>Kundenkartei</h1><button class="gold" data-a="neu">Neuer Fragebogen</button></div>
     ${defekt ? h`<div class="hinweis rot"><b>${defekt} Einträge lassen sich nicht lesen.</b> Bitte nichts löschen und die letzte Sicherung bereithalten.</div>` : ''}
     ${sicherungFaellig() ? h`<div class="hinweis zeile"><span><b>Sicherung ist fällig.</b> ${status.gesichert ? `Letzte: ${zeitpunkt(status.gesichert)}` : 'Es gibt noch keine.'}</span><button data-a="sichern">Jetzt sichern</button></div>` : ''}
     ${frist.length ? h`<div class="hinweis zeile"><span><b>Löschfrist erreicht:</b> ${frist.length} ${frist.length === 1 ? 'Kunde' : 'Kunden'} (3 Jahre nach dem letzten Termin, ohne Termin nach 6 Monaten). Bitte ansehen und löschen.</span><button data-a="fristen">Ansehen</button></div>` : ''}
+    ${kasse.length ? h`<div class="hinweis zeile"><span><b>${kasse.length} ${kasse.length === 1 ? 'Kunde fehlt' : 'Kunden fehlen'} noch in der Kasse.</b></span><button data-a="kasse">Für die Kasse ausgeben</button></div>` : ''}
     ${neueFassung ? h`<div class="hinweis zeile"><span><b>Neue Fassung der App ist da.</b> Die Kartei bleibt erhalten.</span><button data-a="fassung">Übernehmen</button></div>` : ''}
     <label class="suche"><span class="vh">Suche</span><input type="search" placeholder="Name, Telefon oder Geburtsdatum suchen" value="${suche}" data-i="suche" autocomplete="off" autocorrect="off" spellcheck="false"></label>
     <div class="chips">${[['alle', 'Alle'], ['rot', 'Nicht starten'], ['heute', 'Heute'], ['frist', 'Löschfrist']].map(([w, t]) => h`<button data-a="filter" data-w="${w}" aria-pressed="${filter === w}" class="${filter === w ? 'an' : ''}">${t}</button>`)}</div>
-    <div id="treffer"></div></section>`, { ...teamAktionen, neu: () => sperren(() => bogenStart()), fristen: () => { filter = 'frist'; kartei(); }, fassung: () => neueFassung.postMessage('uebernehmen'),
+    <div id="treffer"></div></section>`, { ...teamAktionen, neu: () => sperren(() => bogenStart()), fristen: () => { filter = 'frist'; kartei(); }, kasse: () => kasseAusgeben(kasse), fassung: () => neueFassung.postMessage('uebernehmen'),
     suche: el => { suche = el.value; treffer(); }, filter: el => { filter = el.dataset.w; kartei(); }, kunde: el => kundeZeigen(el.dataset.id) });
   treffer();
 }
@@ -409,6 +410,27 @@ function treffer() {
   }).sort((a, b) => w.length || filter === 'alle' ? a.angaben.nachname.localeCompare(b.angaben.nachname, 'de') || a.angaben.vorname.localeCompare(b.angaben.vorname, 'de') : letzterTag(b).localeCompare(letzterTag(a)));
   $('#treffer').innerHTML = teil(l.length ? h`<p class="klein">${l.length} ${l.length === 1 ? 'Kunde' : 'Kunden'}</p><div class="reihen">${l.map(k => { const g = lage(k), s = nachDatum(k.sitzungen)[0]; return h`<button class="reihe" data-a="kunde" data-id="${k.id}"><span><b>${k.angaben.nachname}, ${k.angaben.vorname}</b><small>geb. ${datum(k.angaben.geburt)}</small></span><span class="mitte">${s ? h`Letzter Termin<small>${datum(s.datum)}</small>` : h`Noch kein Termin`}</span><em class="marke ${g.farbe}">${g.kurz}</em></button>`; })}</div>`
     : h`<p class="leer">${kunden.size ? 'Niemand gefunden.' : 'Noch keine Kunden. Nach dem ersten Fragebogen steht hier die Karte.'}</p>`);
+}
+
+/* ---------- Kasse ---------- */
+// Nur Name, Geburtsdatum und Kontakt. Nie Antworten, Termine oder Notizen. Kunden mit Sperre bekommen keine Anwendung und bleiben draußen
+const kasseErlaubt = k => (k.boegen[0]?.stand || '') >= KASSE_AB && !lage(k).sperre;
+const kasseOffen = k => !k.kasse && kasseErlaubt(k);
+function kasseAusgeben(l, danach = kartei) {
+  const feld = t => `"${String(t || '').replace(/^[=@\t\r]+/, '').replace(/"/g, '""')}"`;
+  const zeilen = [['Vorname', 'Nachname', 'Handy', 'E-Mail', 'Geburtstag'], ...l.map(k => k.angaben).map(a => [a.vorname, a.nachname, a.telefon, a.email, datum(a.geburt)])];
+  const datei = new File(['\ufeff' + zeilen.map(z => z.map(feld).join(';')).join('\r\n') + '\r\n'], `Kunden_fuer_Kasse_${heute()}_${zwei(new Date().getHours())}${zwei(new Date().getMinutes())}.csv`, { type: 'text/csv' });
+  dateiDialog(datei, 'Liste für die Kasse', `${l.length} ${l.length === 1 ? 'Kunde' : 'Kunden'} mit Name, Geburtsdatum, Telefon und E-Mail. Keine Gesundheitsangaben. Die Datei ist nicht verschlüsselt: Bring sie auf dem USB-Stick zum Studio-PC und lösch sie nach dem Anlegen in der Kasse.`, 'Datei speichern', async () => {
+    const am = new Date().toISOString(); for (const k of l) { const q = kunden.get(k.id); if (q) await aendere(q, n => { n.kasse = { nr: n.kasse?.nr || '', am }; }); }
+    if (offen) danach(); toast('Ausgegeben.');
+  });
+}
+function kasseForm(k) {
+  const d = dialog(h`<form><h2>Kundennummer in der Kasse</h2><label class="feld kurz"><span>Kundennummer</span><input name="nr" inputmode="numeric" maxlength="8" value="${k.kasse?.nr || ''}" autocomplete="off"></label><p class="klein">Leer lassen, wenn der Kunde noch nicht angelegt ist. Dann steht er wieder auf der Liste für die Kasse.</p><p class="fehler" role="alert"></p>
+    <div class="knoepfe"><button type="button" data-a="zu">Abbrechen</button><button type="button" class="gold" data-a="ok" data-enter>Speichern</button></div></form>`, { ok: async () => {
+    const nr = wert('nr', d).replace(/\D/g, ''), andere = nr && [...kunden.values()].find(q => q.id !== k.id && q.kasse?.nr === nr); if (andere) return dFehler(d)(`Nummer ${nr} ist schon bei ${vollname(andere.angaben)} eingetragen.`);
+    await aendere(k, n => { if (nr) n.kasse = { nr, am: n.kasse?.am || new Date().toISOString() }; else delete n.kasse; }); kundeZeigen(k.id);
+  } });
 }
 
 /* ---------- Kunde ---------- */
@@ -425,18 +447,19 @@ function kundeZeigen(kid) {
     <div class="knoepfe links"><button class="gold gross" data-a="sitzung" ${g.sperre ? new Roh('disabled') : ''}>Termin eintragen</button><button data-a="erneuern">Bogen neu ausfüllen</button></div>
     ${k.entwurf ? h`<p class="klein">Ein angefangener Termin vom ${zeitpunkt(k.entwurf.am)} wartet unter „Termin eintragen“.</p>` : ''}
     <div class="spalten"><div><h2>Letzte Einstellungen</h2>${s[0] ? h`<dl class="werte">${s[0].werte.map(w => h`<div><dt>${w.name}</dt><dd>${wertText(w)}</dd></div>`)}</dl><p class="klein">${datum(s[0].datum)} · ${s[0].kuerzel}${s[0].notiz ? h`<br>${s[0].notiz}` : ''}</p>` : h`<p class="klein">Noch kein Termin.</p>`}</div>
-    <div><h2>10er-Karte</h2>${k.karte.nr ? h`<p><b>PT-${k.karte.nr}</b>${k.karte.am ? h`<br>ausgegeben ${datum(k.karte.am)}, gültig bis ${datum(plusMonate(k.karte.am, 12))}` : ''}<br>${kartenZahl(k)} von 10 hier eingetragen</p>${k.karte.am && plusMonate(k.karte.am, 12) < heute() ? h`<p class="achtung">Karte ist abgelaufen.</p>` : ''}<p class="klein">Es zählt immer die gestempelte Papierkarte.</p>` : h`<p class="klein">Keine eingetragen.</p>`}<button data-a="karte">${k.karte.nr ? 'Ändern' : 'Karte eintragen'}</button></div></div>
+    <div><h2>10er-Karte</h2>${k.karte.nr ? h`<p><b>PT-${k.karte.nr}</b>${k.karte.am ? h`<br>ausgegeben ${datum(k.karte.am)}, gültig bis ${datum(plusMonate(k.karte.am, 12))}` : ''}<br>${kartenZahl(k)} von 10 hier eingetragen</p>${k.karte.am && plusMonate(k.karte.am, 12) < heute() ? h`<p class="achtung">Karte ist abgelaufen.</p>` : ''}<p class="klein">Es zählt immer die gestempelte Papierkarte.</p>` : h`<p class="klein">Keine eingetragen.</p>`}<button data-a="karte">${k.karte.nr ? 'Ändern' : 'Karte eintragen'}</button></div>
+    <div><h2>Kasse</h2><p>${k.kasse?.nr ? h`<b>Kundennummer ${k.kasse.nr}</b>` : k.kasse ? `Am ${datum(tagIso(new Date(k.kasse.am)))} ausgegeben, Nummer fehlt noch.` : kasseErlaubt(k) ? 'Noch nicht in der Kasse.' : g.sperre ? 'Erst, wenn die Anwendung möglich ist.' : 'Erst nach einem neuen Bogen möglich, der alte nennt die Kasse nicht.'}</p><button data-a="kassennr">${k.kasse?.nr ? 'Ändern' : 'Kundennummer eintragen'}</button></div></div>
     <h2>Verlauf</h2>${s.length ? h`<div class="reihen">${s.map(x => h`<button class="reihe verlauf" data-a="bearbeiten" data-id="${x.id}"><b>${datum(x.datum)}</b><span>${felderText(x).join(' · ')}${x.notiz ? h`<small>${x.notiz}</small>` : ''}</span><small>${x.kuerzel}${x.karte ? h`<br>PT-${x.karte}` : ''}</small></button>`)}</div>` : h`<p class="klein">Noch keine Termine.</p>`}
     <h2>Bögen</h2><div class="reihen">${k.boegen.map((x, i) => h`<button class="reihe" data-a="bogen" data-id="${x.id}"><b>${zeitpunkt(x.am)}</b><span>${jaListe(x).length ? `${jaListe(x).length}× ja` : 'alles nein'}</span><small>${i ? 'früher' : 'aktuell'}</small></button>`)}</div>
     <h2>Datenschutz</h2><div class="knoepfe links"><button data-a="auskunft">Auskunft als PDF</button><button class="gefahr" data-a="loeschen">Widerruf / Kunde löschen</button></div></section>`, {
     ...teamAktionen, sitzung: () => sitzungForm(k), bearbeiten: el => sitzungForm(k, k.sitzungen.find(x => x.id === el.dataset.id)),
     erneuern: async () => { if (await frage(`${GERAET} an den Kunden geben?`, 'Die Kartei wird gesperrt. Name und Kontakt sind schon eingetragen, die Fragen beantwortet der Kunde neu.', 'Ja, Bogen öffnen')) await sperren(() => bogenStart({ id: k.id, a: { ...a } })); },
-    kontakt: () => kontaktForm(k), karte: () => karteForm(k), abklaerung: () => abklaerungForm(k), bogen: el => bogenAnsehen(k, k.boegen.find(x => x.id === el.dataset.id)),
+    kontakt: () => kontaktForm(k), karte: () => karteForm(k), kassennr: () => kasseForm(k), abklaerung: () => abklaerungForm(k), bogen: el => bogenAnsehen(k, k.boegen.find(x => x.id === el.dataset.id)),
     zusammen: el => zusammenfuehren(k, kunden.get(el.dataset.id)),
     andere: async el => { await aendere(k, n => { n.keineDoppelten = [...(n.keineDoppelten || []), el.dataset.id]; }); const q = kunden.get(el.dataset.id); if (q) await aendere(q, n => { n.keineDoppelten = [...(n.keineDoppelten || []), k.id]; }); kundeZeigen(k.id); },
     auskunft: () => auskunft(k),
     loeschen: async () => {
-      if (!await frage(`${vollname(a)} löschen?`, 'Kontakt, Bögen, Unterschrift und alle Termine werden endgültig gelöscht. Das lässt sich nicht rückgängig machen. Möchte der Kunde vorher eine Auskunft, erstell sie zuerst.', 'Endgültig löschen', 'Abbrechen', true)) return;
+      if (!await frage(`${vollname(a)} löschen?`, `Kontakt, Bögen, Unterschrift und alle Termine werden endgültig gelöscht. Das lässt sich nicht rückgängig machen.${k.kasse ? ` In der Kasse steht er weiter${k.kasse.nr ? ' als Nr. ' + k.kasse.nr : ''}, dort bitte getrennt löschen.` : ''} Möchte der Kunde vorher eine Auskunft, erstell sie zuerst.`, 'Endgültig löschen', 'Abbrechen', true)) return;
       await speichereKunden([], { loeschen: [k.id] }); kartei();
       dialog(h`<h2>Gelöscht</h2><p>In älteren Sicherungen steht der Kunde noch. Mach jetzt eine neue Sicherung und lösch danach die alten Dateien.</p><div class="knoepfe"><button data-a="zu">Später</button><button class="gold" data-a="sichern">Jetzt sichern</button></div>`, { sichern: () => { sichern(); return false; } });
     } });
@@ -478,7 +501,7 @@ async function zusammenfuehren(k, q) {
   const neuer = (k.boegen[0]?.am || '') >= (q.boegen[0]?.am || '') ? k : q, n = structuredClone(k);
   n.boegen = [...k.boegen, ...q.boegen].sort((a, b) => b.am.localeCompare(a.am)); n.sitzungen = [...k.sitzungen, ...q.sitzungen];
   n.angaben = { ...neuer.angaben, email: neuer.angaben.email || k.angaben.email || q.angaben.email }; n.angelegt = k.angelegt < q.angelegt ? k.angelegt : q.angelegt;
-  if (!n.karte.nr || (q.karte.nr && q.karte.am > n.karte.am)) n.karte = q.karte; n.entwurf = k.entwurf || q.entwurf;
+  if (!n.karte.nr || (q.karte.nr && q.karte.am > n.karte.am)) n.karte = q.karte; n.entwurf = k.entwurf || q.entwurf; n.kasse = k.kasse?.nr ? k.kasse : q.kasse || k.kasse; if (!n.kasse) delete n.kasse;
   await speichereKunden([n], { loeschen: [q.id] }); kundeZeigen(k.id); toast('Zusammengeführt.');
 }
 const bogenHtml = b => h`<table class="liste"><tr><th>Name</th><td>${b.name}</td></tr><tr><th>Geburtsdatum</th><td>${datum(b.geburt)}</td></tr>${b.wunsch ? h`<tr><th>Wunsch</th><td>${b.wunsch}</td></tr>` : ''}</table>
@@ -544,7 +567,7 @@ async function auskunft(k) {
   const a = k.angaben, p = new Pdf('Sonnencenter Rheidt · Marktstraße 33 · 53859 Niederkassel-Rheidt · 02208 9337181');
   p.text('Sonnencenter Rheidt', { gr: 24, farbe: '#8C6014', serif: true, ab: 0 }); p.text('Pressotherapie: gespeicherte Angaben', { gr: 42, serif: true, ab: 4 });
   p.text(`Erstellt am ${zeitpunkt(new Date().toISOString())}. Wellness-Anwendung, keine medizinische Behandlung.`, { gr: 21, farbe: '#6b5e50' });
-  p.titel('Kontakt'); p.text(`Name: ${vollname(a)}\nGeburtsdatum: ${datum(a.geburt)}\nTelefon: ${a.telefon}\nE-Mail: ${a.email || 'nicht angegeben'}\nAngelegt: ${zeitpunkt(k.angelegt)}${k.karte.nr ? `\n10er-Karte: PT-${k.karte.nr}${k.karte.am ? `, ausgegeben am ${datum(k.karte.am)}` : ''}` : ''}`);
+  p.titel('Kontakt'); p.text(`Name: ${vollname(a)}\nGeburtsdatum: ${datum(a.geburt)}\nTelefon: ${a.telefon}\nE-Mail: ${a.email || 'nicht angegeben'}\nAngelegt: ${zeitpunkt(k.angelegt)}${k.karte.nr ? `\n10er-Karte: PT-${k.karte.nr}${k.karte.am ? `, ausgegeben am ${datum(k.karte.am)}` : ''}` : ''}${k.kasse ? `\nKasse: Name, Geburtsdatum und Kontaktdaten am ${datum(tagIso(new Date(k.kasse.am)))} für die Kasse ausgegeben${k.kasse.nr ? `, Kundennummer ${k.kasse.nr}` : ''}` : ''}`);
   for (const b of k.boegen) {
     p.titel(`Fragebogen vom ${zeitpunkt(b.am)}`); p.text(`Name im Bogen: ${b.name}, geboren ${datum(b.geburt)}${b.wunsch ? `\nWunsch: ${b.wunsch}` : ''}`, { ab: 10 });
     b.antworten.forEach((x, i) => { p.text(`${i + 1}. ${x.frage}`, { ab: 0 }); p.text(`Antwort: ${x.ja ? 'ja' : 'nein'}${i === FRAGE_MIT_TEXT && b.bemerkung ? ` („${b.bemerkung}“)` : ''}`, { fett: x.ja, ein: 34, ab: 8 }); });
