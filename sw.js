@@ -1,6 +1,6 @@
 // Offline-Betrieb: liefert nur den leeren Programmcode aus. Kundendaten kommen hier nie vor.
 // Bei jeder Änderung an der App die Fassung hochzählen (auch in bogen.js: FASSUNG).
-const CACHE = 'presso-1.8.1';
+const CACHE = 'presso-1.8.2';
 const DATEIEN = ['./', './index.html', './app.css', './app.js', './krypto.js', './kasse.js', './speicher.js', './bogen.js', './pdf.js',
   './logo.svg', './welle.svg', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png', './icon-android-512.png'];
 

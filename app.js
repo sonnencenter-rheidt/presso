@@ -450,8 +450,7 @@ async function kopieDatei(b) {
 }
 function kopieText(k, b) {
   return [`Hallo ${k.angaben.vorname},`, `im Anhang findest du die Kopie deiner Erklärung zur Pressotherapie, die du am ${datum(tagIso(new Date(b.am)))} bei uns unterschrieben hast.`,
-    'Hast du Fragen dazu, melde dich gern bei uns.',
-    'Liebe Grüße\nSascha Bodnar', 'Sonnencenter Rheidt\nMarktstr. 33 - 53859 Niederkassel\nTelefon: 02208 9337181\nE-Mail: sonnencenter-rheidt@outlook.de\nWeb: www.sonnencenter-rheidt.de'].join('\n\n');
+    'Hast du Fragen dazu, melde dich gern bei uns.'].join('\n\n'); // Gruß, Logo und Adresse hängt die Outlook-Signatur am Tablet an
 }
 // Echter Link statt Klick per Programm: Am Studio-Tablet ging mit 1.7.0 keine Mail auf (29.12.2026). Darum auch zwei Ersatzwege
 // Ein Mail-Link kann keinen Anhang mitgeben, das kann nur „Teilen“. Klappt das nicht: PDF ablegen und in der Mail von Hand anhängen
@@ -462,13 +461,14 @@ async function kopieOeffnen(k) {
   const link = `mailto:${encodeURIComponent(mail).replace(/%40/g, '@')}?subject=${encodeURIComponent(betreff)}&body=${encodeURIComponent(text.replace(/\n/g, '\r\n'))}`;
   const merken = () => aendere(kunden.get(k.id), n => { n.boegen[0].kopie = { ...n.boegen[0].kopie, geoeffnet: new Date().toISOString() }; });
   const kopiere = async (t, el) => { await navigator.clipboard.writeText(t); el.textContent = 'Ist kopiert'; return false; };
-  dialog(h`<h2>Kopie schicken</h2><p>An <b class="markierbar">${mail}</b></p>${teilbar ? h`<button class="gold gross" data-a="waehlen">PDF mit Outlook schicken</button><p class="klein">Unten das <b>Outlook-Symbol</b> antippen, keinen der Namen darüber. Dann kommt die Mail von der Studio-Adresse. PDF und Text sind schon drin. Die Adresse vom Kunden ist kopiert: bei „An“ lange tippen und einfügen.</p>
+  dialog(h`<h2>Kopie schicken</h2><p>An <b class="markierbar">${mail}</b></p>${teilbar ? h`<button class="gold gross" data-a="waehlen">PDF mit Outlook schicken</button><p class="klein">${ANDROID ? h`Dann unten <b>Sonnencenter Mail</b> antippen, keinen der Namen darüber. Outlook geht auf, Adresse, Text und PDF sind schon drin. Nur noch senden.` : h`Dann <b>Outlook</b> wählen. PDF und Text sind schon drin. Die Adresse vom Kunden ist kopiert: bei „An“ lange tippen und einfügen.`}</p>
     <h3>Klappt das nicht?</h3>` : ''}<p class="klein">Ist Presso angeheftet, zuerst lösen. Sonst PDF ablegen, E-Mail öffnen und es dort über die Büroklammer aus Downloads anhängen. Danach das PDF in Downloads löschen.</p>
     <div class="paar"><button data-a="ablegen">1. PDF ablegen</button><a class="knopf hell" href="${link}" data-a="mail">2. E-Mail öffnen</a><button data-a="adresse">Adresse kopieren</button></div>
     <div class="knoepfe"><button data-a="spaeter">Schließen</button><button data-a="fertig">Ja, verschickt</button></div>`, {
     mail: async () => { await merken(); return false; },
     adresse: el => kopiere(mail, el), ablegen: el => { herunterladen(datei); el.textContent = 'Liegt in Downloads'; return false; },
-    waehlen: async () => { navigator.clipboard?.writeText(mail).catch(() => {}); try { await navigator.share({ files: [datei], title: betreff, text }); } catch (x) { if (x.name === 'AbortError') return false; throw x; } await merken(); return false; },
+    // Android: Die Hilfs-App „Sonnencenter Mail“ (mail_helfer) liest den Empfänger aus der ersten Zeile und nimmt sie wieder heraus
+    waehlen: async () => { if (!ANDROID) navigator.clipboard?.writeText(mail).catch(() => {}); try { await navigator.share({ files: [datei], title: betreff, text: ANDROID ? `An: ${mail}\n\n${text}` : text }); } catch (x) { if (x.name === 'AbortError') return false; throw x; } await merken(); return false; },
     spaeter: () => { if (offen) kundeZeigen(k.id); }, fertig: () => kopieFertig(kunden.get(k.id)) });
 }
 async function kopieFertig(k) { await aendere(k, n => { const q = n.boegen[0].kopie ||= {}; q.am = new Date().toISOString(); q.an = n.angaben.email; delete q.geoeffnet; }); kundeZeigen(k.id); toast('Gemerkt: Kopie ist verschickt.'); }
@@ -736,6 +736,8 @@ async function offlineDienst() {
     const r = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
     const melde = w => w?.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) neueFassung = w; });
     if (r.waiting && navigator.serviceWorker.controller) neueFassung = r.waiting; melde(r.installing); r.addEventListener('updatefound', () => melde(r.installing));
+    // Auch ohne Neustart nach einer neuen Fassung sehen, sobald die App wieder nach vorn kommt
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); });
     const hatte = !!navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener('controllerchange', () => { if (hatte && !bogen) location.reload(); });
   }
 }
