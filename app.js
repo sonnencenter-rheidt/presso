@@ -440,7 +440,7 @@ function kasseForm(k) {
 const kopieOffen = k => !!k.angaben.email && !!k.boegen[0]?.kopie?.wunsch && !k.boegen[0].kopie.am;
 async function kopieDatei(b) {
   const p = new Pdf('Sonnencenter Rheidt · Marktstraße 33 · 53859 Niederkassel-Rheidt · 02208 9337181');
-  p.text('Sonnencenter Rheidt', { gr: 24, farbe: '#8C6014', serif: true, ab: 0 }); p.text('Erklärung zur Pressotherapie', { gr: 42, serif: true, ab: 4 });
+  await p.bild('logo.svg', 330); p.y += 14; p.text('Erklärung zur Pressotherapie', { gr: 42, serif: true, ab: 4 });
   p.text('Kopie für dich. Wellness-Anwendung, keine medizinische Behandlung.', { gr: 21, farbe: '#6b5e50' });
   p.titel('Das hast du bestätigt'); b.erklaerungen.forEach((t, i) => p.text(`${i + 1}. ${t}`, { ab: 10 }));
   p.platz(300); p.text(`${b.ort}, ${zeitpunkt(b.am)}`, { ab: 4 }); await p.bild(b.unterschrift, 420); p.text(b.name, { fett: true });
@@ -462,7 +462,7 @@ async function kopieOeffnen(k) {
   const link = `mailto:${encodeURIComponent(mail).replace(/%40/g, '@')}?subject=${encodeURIComponent(betreff)}&body=${encodeURIComponent(text.replace(/\n/g, '\r\n'))}`;
   const merken = () => aendere(kunden.get(k.id), n => { n.boegen[0].kopie = { ...n.boegen[0].kopie, geoeffnet: new Date().toISOString() }; });
   const kopiere = async (t, el) => { await navigator.clipboard.writeText(t); el.textContent = 'Ist kopiert'; return false; };
-  dialog(h`<h2>Kopie schicken</h2><p>An <b class="markierbar">${mail}</b></p>${teilbar ? h`<button class="gold gross" data-a="waehlen">PDF mit Outlook schicken</button><p class="klein"><b>Outlook</b> auswählen, damit die Mail von der Studio-Adresse kommt. PDF und Text sind schon drin. Die Adresse vom Kunden ist kopiert: bei „An“ lange tippen und einfügen.</p>
+  dialog(h`<h2>Kopie schicken</h2><p>An <b class="markierbar">${mail}</b></p>${teilbar ? h`<button class="gold gross" data-a="waehlen">PDF mit Outlook schicken</button><p class="klein">Unten das <b>Outlook-Symbol</b> antippen, keinen der Namen darüber. Dann kommt die Mail von der Studio-Adresse. PDF und Text sind schon drin. Die Adresse vom Kunden ist kopiert: bei „An“ lange tippen und einfügen.</p>
     <h3>Klappt das nicht?</h3>` : ''}<p class="klein">Ist Presso angeheftet, zuerst lösen. Sonst PDF ablegen, E-Mail öffnen und es dort über die Büroklammer aus Downloads anhängen. Danach das PDF in Downloads löschen.</p>
     <div class="paar"><button data-a="ablegen">1. PDF ablegen</button><a class="knopf hell" href="${link}" data-a="mail">2. E-Mail öffnen</a><button data-a="adresse">Adresse kopieren</button></div>
     <div class="knoepfe"><button data-a="spaeter">Schließen</button><button data-a="fertig">Ja, verschickt</button></div>`, {

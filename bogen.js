@@ -1,6 +1,6 @@
 // Inhalt des Bogens, Wortlaut wie der Papierbogen.
 // Wird hier etwas geändert: BOGEN_STAND anpassen. Alte Bögen behalten den Wortlaut, der unterschrieben wurde.
-export const FASSUNG = '1.8.0';
+export const FASSUNG = '1.8.1';
 export const BOGEN_STAND = '2026-12-29.5';
 // Erst ab diesem Wortlaut stehen Kasse, Google Drive und Claude im Datenschutztext. Ältere Bögen werden nicht übergeben
 export const KASSE_AB = '2026-12-29.3';
