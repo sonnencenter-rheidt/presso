@@ -1,7 +1,7 @@
 // Inhalt des Bogens, Wortlaut wie der Papierbogen.
 // Wird hier etwas geändert: BOGEN_STAND anpassen. Alte Bögen behalten den Wortlaut, der unterschrieben wurde.
-export const FASSUNG = '1.4.0';
-export const BOGEN_STAND = '2026-12-27';
+export const FASSUNG = '1.4.2';
+export const BOGEN_STAND = '2026-12-29';
 
 export const FRAGEN = [
   'Bist du schwanger oder stillst du?',
@@ -29,7 +29,7 @@ export const ERKLAERUNGEN = [
   { titel: 'Wahrheitsgemäß', text: 'Ich habe die Fragen wahrheitsgemäß beantwortet und sage vor dem nächsten Termin Bescheid, wenn sich etwas ändert.' },
   { titel: 'Wellness-Anwendung', text: 'Mir ist bekannt: Die Pressotherapie ist eine Wellness-Anwendung und keine medizinische Behandlung. Sie ersetzt keine ärztliche Untersuchung oder Therapie. Wenn ich mich während der Anwendung unwohl fühle, sage ich sofort Bescheid.' },
   { titel: 'Hygiene', text: 'Während der Anwendung trage ich eine saubere lange Leggings oder die Einweg-Hygienehose vom Studio.' },
-  { titel: 'Datenschutz', text: 'Ich willige ein, dass das Sonnencenter Rheidt meine Angaben, auch die zu meiner Gesundheit, nur für die sichere Durchführung der Anwendung speichert. Die Daten werden nicht weitergegeben und spätestens 3 Jahre nach meiner letzten Anwendung vernichtet. Ich kann die Einwilligung jederzeit widerrufen. Ohne diese Angaben ist die Anwendung leider nicht möglich.' },
+  { titel: 'Datenschutz', text: 'Ich willige ein, dass das Sonnencenter Rheidt meine Angaben, auch die zu meiner Gesundheit, nur für die sichere Durchführung der Anwendung speichert. Die Daten werden nicht weitergegeben und spätestens 3 Jahre nach meiner letzten Anwendung vernichtet, ohne Anwendung nach 6 Monaten. Ich kann die Einwilligung jederzeit widerrufen. Ohne diese Angaben ist die Anwendung leider nicht möglich.' },
 ];
 
 export const DATENSCHUTZ_INFO = [
@@ -38,7 +38,7 @@ export const DATENSCHUTZ_INFO = [
   ['Grundlage', 'Deine ausdrückliche Einwilligung (Art. 6 Abs. 1 lit. a und Art. 9 Abs. 2 lit. a DSGVO). Sie ist freiwillig.'],
   ['Was', 'Deine Angaben in diesem Bogen mit Unterschrift sowie Datum, Einstellungen und Notizen zu deinen Terminen.'],
   ['Wo', 'Verschlüsselt auf dem Gerät im Studio und in einer verschlüsselten Sicherung. Zugriff hat nur das Studio-Team.'],
-  ['Wie lange', 'Spätestens 3 Jahre nach deiner letzten Anwendung werden die Daten gelöscht.'],
+  ['Wie lange', 'Spätestens 3 Jahre nach deiner letzten Anwendung werden die Daten gelöscht. Kommt es zu keiner Anwendung, löschen wir sie nach 6 Monaten.'],
   ['Deine Rechte', 'Du kannst jederzeit Auskunft, Berichtigung oder Löschung verlangen, die Verarbeitung einschränken lassen, deine Daten mitnehmen und deine Einwilligung für die Zukunft widerrufen. Sag uns einfach Bescheid. Beschweren kannst du dich bei der Landesbeauftragten für Datenschutz und Informationsfreiheit Nordrhein-Westfalen.'],
 ];
 

@@ -373,7 +373,7 @@ function lage(k) {
   return { farbe: 'gruen', kurz: 'Alles nein', titel: 'Alle Fragen mit „nein“ beantwortet', text: `Bogen vom ${datum(tagIso(new Date(b.am)))}.`, hinweise };
 }
 const letzterTag = k => [...k.sitzungen.map(s => s.datum), ...k.boegen.map(b => tagIso(new Date(b.am))), tagIso(new Date(k.angelegt))].sort().pop();
-const fristVorbei = k => plusMonate(letzterTag(k), 36) <= heute();
+const fristVorbei = k => plusMonate(letzterTag(k), k.sitzungen.length ? 36 : 6) <= heute();
 function pausenHinweis(k, dat, ausser) {
   const alle = k.sitzungen.filter(s => s.id !== ausser).map(s => tageZwischen(s.datum, dat));
   if (alle.some(d => Math.abs(d) <= 1)) return alle.includes(0) ? 'An diesem Tag gibt es schon einen Termin. Mindestens 1 Tag Pause einhalten.' : 'Der letzte Termin ist zu nah dran. Mindestens 1 Tag Pause einhalten.';
@@ -393,7 +393,7 @@ function kartei() {
   zeige(h`${teamKopf()}<section class="blatt weit"><div class="zeile"><h1>Kundenkartei</h1><button class="gold" data-a="neu">Neuer Fragebogen</button></div>
     ${defekt ? h`<div class="hinweis rot"><b>${defekt} Einträge lassen sich nicht lesen.</b> Bitte nichts löschen und die letzte Sicherung bereithalten.</div>` : ''}
     ${sicherungFaellig() ? h`<div class="hinweis zeile"><span><b>Sicherung ist fällig.</b> ${status.gesichert ? `Letzte: ${zeitpunkt(status.gesichert)}` : 'Es gibt noch keine.'}</span><button data-a="sichern">Jetzt sichern</button></div>` : ''}
-    ${frist.length ? h`<div class="hinweis zeile"><span><b>Löschfrist erreicht:</b> ${frist.length} ${frist.length === 1 ? 'Kunde war' : 'Kunden waren'} seit 3 Jahren nicht mehr da.</span><button data-a="fristen">Ansehen</button></div>` : ''}
+    ${frist.length ? h`<div class="hinweis zeile"><span><b>Löschfrist erreicht:</b> ${frist.length} ${frist.length === 1 ? 'Kunde' : 'Kunden'} (3 Jahre nach dem letzten Termin, ohne Termin nach 6 Monaten). Bitte ansehen und löschen.</span><button data-a="fristen">Ansehen</button></div>` : ''}
     ${neueFassung ? h`<div class="hinweis zeile"><span><b>Neue Fassung der App ist da.</b> Die Kartei bleibt erhalten.</span><button data-a="fassung">Übernehmen</button></div>` : ''}
     <label class="suche"><span class="vh">Suche</span><input type="search" placeholder="Name, Telefon oder Geburtsdatum suchen" value="${suche}" data-i="suche" autocomplete="off" autocorrect="off" spellcheck="false"></label>
     <div class="chips">${[['alle', 'Alle'], ['rot', 'Nicht starten'], ['heute', 'Heute'], ['frist', 'Löschfrist']].map(([w, t]) => h`<button data-a="filter" data-w="${w}" aria-pressed="${filter === w}" class="${filter === w ? 'an' : ''}">${t}</button>`)}</div>
@@ -561,11 +561,13 @@ async function auskunft(k) {
 }
 // Zweiter Tipp nötig: iPadOS öffnet das Teilen-Menü nur direkt nach einem Fingertipp
 function dateiDialog(datei, titel, text, knopf, danach) {
-  const teilbar = !!navigator.canShare?.({ files: [datei] });
+  // Chrome auf Android lehnt .json beim Teilen ab, obwohl canShare zusagt. Als .txt geht es, Wiederherstellen liest beides
+  const zumTeilen = ANDROID && datei.name.endsWith('.json') ? new File([datei], datei.name.slice(0, -5) + '.txt', { type: 'text/plain' }) : datei;
+  const teilbar = !!navigator.canShare?.({ files: [zumTeilen] });
   const laden = () => { const u = URL.createObjectURL(datei), l = document.createElement('a'); l.href = u; l.download = datei.name; l.click(); setTimeout(() => URL.revokeObjectURL(u), 60e3); };
-  dialog(h`<h2>${titel}</h2><p>${text}</p><div class="knoepfe"><button data-a="zu">Schließen</button>${teilbar && !IOS ? h`<button data-a="laden">In Downloads ablegen</button>` : ''}<button class="gold" data-a="raus">${teilbar && !IOS ? 'Teilen' : knopf}</button></div>`, {
+  const d = dialog(h`<h2>${titel}</h2><p>${text}</p><p class="achtung" id="teilfehler" hidden>Teilen hat nicht geklappt. Nimm stattdessen „In Downloads ablegen“.</p><div class="knoepfe"><button data-a="zu">Schließen</button>${teilbar && !IOS ? h`<button data-a="laden">In Downloads ablegen</button>` : ''}<button class="gold" data-a="raus">${teilbar && !IOS ? 'Teilen' : knopf}</button></div>`, {
     laden: async () => { laden(); await danach?.(); },
-    raus: async () => { if (teilbar) { try { await navigator.share({ files: [datei] }); } catch (x) { if (x.name === 'AbortError') return false; throw x; } } else laden(); await danach?.(); } });
+    raus: async () => { if (teilbar) { try { await navigator.share({ files: [zumTeilen] }); } catch (x) { if (x.name === 'AbortError') return false; if (IOS) throw x; $('#teilfehler', d).hidden = false; return false; } } else laden(); await danach?.(); } });
 }
 
 /* ---------- Sicherung ---------- */
@@ -575,7 +577,7 @@ async function sichern() {
   const name = `Presso-Sicherung_${heute()}_${zwei(new Date().getHours())}${zwei(new Date().getMinutes())}`;
   let datei = new File([JSON.stringify(inhalt)], name + '.json', { type: 'application/json' });
   if (navigator.canShare && !navigator.canShare({ files: [datei] })) { const t = new File([JSON.stringify(inhalt)], name + '.txt', { type: 'text/plain' }); if (navigator.canShare({ files: [t] })) datei = t; }
-  dateiDialog(datei, 'Sicherung ist bereit', `${inhalt.kunden.length} ${inhalt.kunden.length === 1 ? 'Kunde' : 'Kunden'}, verschlüsselt. ${IOS ? 'Wähl gleich „In Dateien sichern“ und einen Ort außerhalb vom ' + GERAET + ', zum Beispiel iCloud Drive oder einen USB-Stick.' : 'Leg sie an einen Ort außerhalb vom ' + GERAET + ', zum Beispiel in Google Drive oder auf einen USB-Stick.'} Öffnen lässt sie sich nur mit dem Wiederherstellungsschlüssel.`, 'Datei speichern',
+  dateiDialog(datei, 'Sicherung ist bereit', `${inhalt.kunden.length} ${inhalt.kunden.length === 1 ? 'Kunde' : 'Kunden'}, verschlüsselt. ${IOS ? 'Wähl gleich „In Dateien sichern“ und einen Ort außerhalb vom ' + GERAET + ', am besten einen USB-Stick, den du wegschließt.' : 'Leg sie an einen Ort außerhalb vom ' + GERAET + ', am besten auf einen USB-Stick, den du wegschließt.'} Öffnen lässt sie sich nur mit dem Wiederherstellungsschlüssel.`, 'Datei speichern',
     async () => { await speichertStatus({ gesichert: stand }); toast('Sicherung übergeben. Prüf sie am besten kurz in den Einstellungen.'); if (offen) einstellungen(); });
 }
 const dateiWaehlen = () => new Promise(ok => {
