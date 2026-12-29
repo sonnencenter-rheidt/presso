@@ -419,9 +419,9 @@ const kasseErlaubt = k => (k.boegen[0]?.stand || '') >= KASSE_AB && !lage(k).spe
 const kasseOffen = k => !k.kasse && kasseErlaubt(k);
 async function kasseAusgeben(l) {
   const datei = await kassenliste('presso', l.map(k => k.angaben).map(a => ({ vorname: a.vorname, nachname: a.nachname, handy: a.telefon, email: a.email || '', geburtstag: datum(a.geburt) })));
-  dateiDialog(datei, 'Liste für die Kasse', `${l.length} ${l.length === 1 ? 'Kunde' : 'Kunden'} mit Name, Geburtsdatum, Telefon und E-Mail. Keine Gesundheitsangaben. Die Liste ist verschlüsselt, öffnen kann sie nur der Studio-PC.${ANDROID ? ' Tippe auf „Teilen“, dann auf „Drive“ und „Speichern“.' : ''}`, 'Datei speichern', async () => {
+  dateiDialog(datei, 'Liste für die Kasse', `${l.length} ${l.length === 1 ? 'Kunde' : 'Kunden'} mit Name, Geburtsdatum, Telefon und E-Mail. Keine Gesundheitsangaben. Die Liste ist verschlüsselt, öffnen kann sie nur der Studio-PC.${ANDROID ? ' Nach dem Ablegen öffnest du die Drive-App, tippst auf „+“ und „Hochladen“ und wählst die neueste Kassenliste. Danach die Datei in Downloads löschen.' : ''}`, 'Datei speichern', async () => {
     const am = new Date().toISOString(); for (const k of l) { const q = kunden.get(k.id); if (q) await aendere(q, n => { n.kasse = { nr: n.kasse?.nr || '', am }; }); }
-    if (offen) kartei(); toast('Übergeben. Sag Claude: „Kunden in Speedy eintragen“.');
+    if (offen) kartei(); toast(ANDROID ? 'Liegt in Downloads. Jetzt in Drive hochladen.' : 'Gemerkt: an die Kasse geschickt.');
   });
 }
 function kasseForm(k) {
@@ -579,17 +579,15 @@ async function auskunft(k) {
   if (k.entwurf) p.text(`Angefangener Termin (${zeitpunkt(k.entwurf.am)}): ${felderText(k.entwurf).join(' · ')}${k.entwurf.notiz ? ' · Notiz: ' + k.entwurf.notiz : ''}`);
   p.titel('Informationen zum Datenschutz'); DATENSCHUTZ_INFO.forEach(([t, x]) => { p.text(t, { fett: true, ab: 0 }); p.text(x, { ab: 8 }); });
   const blob = await p.fertig();
-  dateiDialog(new File([blob], `Pressotherapie_Auskunft_${heute()}.pdf`, { type: 'application/pdf' }), 'Auskunft ist fertig', 'Achtung: Diese Datei ist nicht verschlüsselt und enthält Gesundheitsangaben. Nur dem Kunden selbst geben, am besten ausdrucken und die Datei danach löschen.', 'PDF öffnen oder drucken');
+  dateiDialog(new File([blob], `Pressotherapie_Auskunft_${heute()}.pdf`, { type: 'application/pdf' }), 'Auskunft ist fertig', 'Achtung: Diese Datei ist nicht verschlüsselt und enthält Gesundheitsangaben. Nur dem Kunden selbst geben, am besten ausdrucken und die Datei danach löschen. Nicht in Drive hochladen.', 'PDF öffnen oder drucken', () => toast(ANDROID ? 'Liegt in Downloads. Nach dem Ausdrucken dort löschen.' : 'Auskunft übergeben.'));
 }
 // Zweiter Tipp nötig: iPadOS öffnet das Teilen-Menü nur direkt nach einem Fingertipp
 function dateiDialog(datei, titel, text, knopf, danach) {
-  // Chrome auf Android lehnt .json beim Teilen ab, obwohl canShare zusagt. Als .txt geht es, Wiederherstellen liest beides
-  const zumTeilen = ANDROID && datei.name.endsWith('.json') ? new File([datei], datei.name.slice(0, -5) + '.txt', { type: 'text/plain' }) : datei;
-  const teilbar = !!navigator.canShare?.({ files: [zumTeilen] });
+  // Nur iPadOS teilt. Auf Android meldete „Teilen“ nach Drive Erfolg, die Datei kam aber nie an (Studio-Tablet, 29.12.2026). Downloads sind nachprüfbar
+  const teilbar = IOS && !!navigator.canShare?.({ files: [datei] });
   const laden = () => { const u = URL.createObjectURL(datei), l = document.createElement('a'); l.href = u; l.download = datei.name; l.click(); setTimeout(() => URL.revokeObjectURL(u), 60e3); };
-  const d = dialog(h`<h2>${titel}</h2><p>${text}</p><p class="achtung" id="teilfehler" hidden>Teilen hat nicht geklappt. Nimm stattdessen „In Downloads ablegen“.</p><div class="knoepfe"><button data-a="zu">Schließen</button>${teilbar && !IOS ? h`<button data-a="laden">In Downloads ablegen</button>` : ''}<button class="gold" data-a="raus">${teilbar && !IOS ? 'Teilen' : knopf}</button></div>`, {
-    laden: async () => { laden(); await danach?.(); },
-    raus: async () => { if (teilbar) { try { await navigator.share({ files: [zumTeilen] }); } catch (x) { if (x.name === 'AbortError') return false; if (IOS) throw x; $('#teilfehler', d).hidden = false; return false; } } else laden(); await danach?.(); } });
+  dialog(h`<h2>${titel}</h2><p>${text}</p><div class="knoepfe"><button data-a="zu">Schließen</button><button class="gold" data-a="raus">${ANDROID ? 'In Downloads ablegen' : knopf}</button></div>`, {
+    raus: async () => { if (teilbar) { try { await navigator.share({ files: [datei] }); } catch (x) { if (x.name === 'AbortError') return false; throw x; } } else laden(); await danach?.(); } });
 }
 
 /* ---------- Sicherung ---------- */
@@ -599,8 +597,8 @@ async function sichern() {
   const name = `Presso-Sicherung_${heute()}_${zwei(new Date().getHours())}${zwei(new Date().getMinutes())}`;
   let datei = new File([JSON.stringify(inhalt)], name + '.json', { type: 'application/json' });
   if (navigator.canShare && !navigator.canShare({ files: [datei] })) { const t = new File([JSON.stringify(inhalt)], name + '.txt', { type: 'text/plain' }); if (navigator.canShare({ files: [t] })) datei = t; }
-  dateiDialog(datei, 'Sicherung ist bereit', `${inhalt.kunden.length} ${inhalt.kunden.length === 1 ? 'Kunde' : 'Kunden'}, verschlüsselt. ${IOS ? 'Wähl gleich „In Dateien sichern“ und einen Ort außerhalb vom ' + GERAET + ', am besten einen USB-Stick, den du wegschließt.' : 'Leg sie an einen Ort außerhalb vom ' + GERAET + ', am besten auf einen USB-Stick, den du wegschließt.'} Öffnen lässt sie sich nur mit dem Wiederherstellungsschlüssel.`, 'Datei speichern',
-    async () => { await speichertStatus({ gesichert: stand }); toast('Sicherung übergeben. Prüf sie am besten kurz in den Einstellungen.'); if (offen) einstellungen(); });
+  dateiDialog(datei, 'Sicherung ist bereit', `${inhalt.kunden.length} ${inhalt.kunden.length === 1 ? 'Kunde' : 'Kunden'}, verschlüsselt. ${IOS ? 'Wähl gleich „In Dateien sichern“ und einen Ort außerhalb vom ' + GERAET + ', am besten einen USB-Stick, den du wegschließt.' : (ANDROID ? 'Nach dem Ablegen kopierst du sie mit der App „Eigene Dateien“ aus Downloads' : 'Leg sie an einen Ort außerhalb vom ' + GERAET + ', am besten') + ' auf einen USB-Stick, den du wegschließt.'} Öffnen lässt sie sich nur mit dem Wiederherstellungsschlüssel.`, 'Datei speichern',
+    async () => { await speichertStatus({ gesichert: stand }); toast(ANDROID ? 'Liegt in Downloads. Jetzt auf den USB-Stick kopieren.' : 'Sicherung übergeben. Prüf sie am besten kurz in den Einstellungen.'); if (offen) einstellungen(); });
 }
 const dateiWaehlen = () => new Promise(ok => {
   const i = document.createElement('input'); i.type = 'file'; i.className = 'vh'; i.id = 'datei'; document.body.append(i);
