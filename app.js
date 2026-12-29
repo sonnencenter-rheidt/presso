@@ -1,4 +1,5 @@
 import * as K from './krypto.js';
+import { kassenliste } from './kasse.js';
 import * as D from './speicher.js';
 import { Pdf } from './pdf.js';
 import { FASSUNG, BOGEN_STAND, KASSE_AB, FRAGEN, FRAGE_MIT_TEXT, FRAGE_SEITEN, FESTER_AUSSCHLUSS, WICHTIG, ERKLAERUNGEN, DATENSCHUTZ_INFO,
@@ -394,7 +395,7 @@ function kartei() {
     ${defekt ? h`<div class="hinweis rot"><b>${defekt} Einträge lassen sich nicht lesen.</b> Bitte nichts löschen und die letzte Sicherung bereithalten.</div>` : ''}
     ${sicherungFaellig() ? h`<div class="hinweis zeile"><span><b>Sicherung ist fällig.</b> ${status.gesichert ? `Letzte: ${zeitpunkt(status.gesichert)}` : 'Es gibt noch keine.'}</span><button data-a="sichern">Jetzt sichern</button></div>` : ''}
     ${frist.length ? h`<div class="hinweis zeile"><span><b>Löschfrist erreicht:</b> ${frist.length} ${frist.length === 1 ? 'Kunde' : 'Kunden'} (3 Jahre nach dem letzten Termin, ohne Termin nach 6 Monaten). Bitte ansehen und löschen.</span><button data-a="fristen">Ansehen</button></div>` : ''}
-    ${kasse.length ? h`<div class="hinweis zeile"><span><b>${kasse.length} ${kasse.length === 1 ? 'Kunde fehlt' : 'Kunden fehlen'} noch in der Kasse.</b></span><button data-a="kasse">Für die Kasse ausgeben</button></div>` : ''}
+    ${kasse.length ? h`<div class="hinweis zeile"><span><b>${kasse.length} ${kasse.length === 1 ? 'Kunde fehlt' : 'Kunden fehlen'} noch in der Kasse.</b></span><button data-a="kasse">An die Kasse schicken</button></div>` : ''}
     ${neueFassung ? h`<div class="hinweis zeile"><span><b>Neue Fassung der App ist da.</b> Die Kartei bleibt erhalten.</span><button data-a="fassung">Übernehmen</button></div>` : ''}
     <label class="suche"><span class="vh">Suche</span><input type="search" placeholder="Name, Telefon oder Geburtsdatum suchen" value="${suche}" data-i="suche" autocomplete="off" autocorrect="off" spellcheck="false"></label>
     <div class="chips">${[['alle', 'Alle'], ['rot', 'Nicht starten'], ['heute', 'Heute'], ['frist', 'Löschfrist']].map(([w, t]) => h`<button data-a="filter" data-w="${w}" aria-pressed="${filter === w}" class="${filter === w ? 'an' : ''}">${t}</button>`)}</div>
@@ -416,13 +417,11 @@ function treffer() {
 // Nur Name, Geburtsdatum und Kontakt. Nie Antworten, Termine oder Notizen. Kunden mit Sperre bekommen keine Anwendung und bleiben draußen
 const kasseErlaubt = k => (k.boegen[0]?.stand || '') >= KASSE_AB && !lage(k).sperre;
 const kasseOffen = k => !k.kasse && kasseErlaubt(k);
-function kasseAusgeben(l, danach = kartei) {
-  const feld = t => `"${String(t || '').replace(/^[=@\t\r]+/, '').replace(/"/g, '""')}"`;
-  const zeilen = [['Vorname', 'Nachname', 'Handy', 'E-Mail', 'Geburtstag'], ...l.map(k => k.angaben).map(a => [a.vorname, a.nachname, a.telefon, a.email, datum(a.geburt)])];
-  const datei = new File(['\ufeff' + zeilen.map(z => z.map(feld).join(';')).join('\r\n') + '\r\n'], `Kunden_fuer_Kasse_${heute()}_${zwei(new Date().getHours())}${zwei(new Date().getMinutes())}.csv`, { type: 'text/csv' });
-  dateiDialog(datei, 'Liste für die Kasse', `${l.length} ${l.length === 1 ? 'Kunde' : 'Kunden'} mit Name, Geburtsdatum, Telefon und E-Mail. Keine Gesundheitsangaben. Die Datei ist nicht verschlüsselt: Bring sie auf dem USB-Stick zum Studio-PC und lösch sie nach dem Anlegen in der Kasse.`, 'Datei speichern', async () => {
+async function kasseAusgeben(l) {
+  const datei = await kassenliste('presso', l.map(k => k.angaben).map(a => ({ vorname: a.vorname, nachname: a.nachname, handy: a.telefon, email: a.email || '', geburtstag: datum(a.geburt) })));
+  dateiDialog(datei, 'Liste für die Kasse', `${l.length} ${l.length === 1 ? 'Kunde' : 'Kunden'} mit Name, Geburtsdatum, Telefon und E-Mail. Keine Gesundheitsangaben. Die Liste ist verschlüsselt, öffnen kann sie nur der Studio-PC.${ANDROID ? ' Tippe auf „Teilen“, dann auf „Drive“ und „Speichern“.' : ''}`, 'Datei speichern', async () => {
     const am = new Date().toISOString(); for (const k of l) { const q = kunden.get(k.id); if (q) await aendere(q, n => { n.kasse = { nr: n.kasse?.nr || '', am }; }); }
-    if (offen) danach(); toast('Ausgegeben.');
+    if (offen) kartei(); toast('Übergeben. Sag Claude: „Kunden in Speedy eintragen“.');
   });
 }
 function kasseForm(k) {
@@ -448,7 +447,7 @@ function kundeZeigen(kid) {
     ${k.entwurf ? h`<p class="klein">Ein angefangener Termin vom ${zeitpunkt(k.entwurf.am)} wartet unter „Termin eintragen“.</p>` : ''}
     <div class="spalten"><div><h2>Letzte Einstellungen</h2>${s[0] ? h`<dl class="werte">${s[0].werte.map(w => h`<div><dt>${w.name}</dt><dd>${wertText(w)}</dd></div>`)}</dl><p class="klein">${datum(s[0].datum)} · ${s[0].kuerzel}${s[0].notiz ? h`<br>${s[0].notiz}` : ''}</p>` : h`<p class="klein">Noch kein Termin.</p>`}</div>
     <div><h2>10er-Karte</h2>${k.karte.nr ? h`<p><b>PT-${k.karte.nr}</b>${k.karte.am ? h`<br>ausgegeben ${datum(k.karte.am)}, gültig bis ${datum(plusMonate(k.karte.am, 12))}` : ''}<br>${kartenZahl(k)} von 10 hier eingetragen</p>${k.karte.am && plusMonate(k.karte.am, 12) < heute() ? h`<p class="achtung">Karte ist abgelaufen.</p>` : ''}<p class="klein">Es zählt immer die gestempelte Papierkarte.</p>` : h`<p class="klein">Keine eingetragen.</p>`}<button data-a="karte">${k.karte.nr ? 'Ändern' : 'Karte eintragen'}</button></div>
-    <div><h2>Kasse</h2><p>${k.kasse?.nr ? h`<b>Kundennummer ${k.kasse.nr}</b>` : k.kasse ? `Am ${datum(tagIso(new Date(k.kasse.am)))} ausgegeben, Nummer fehlt noch.` : kasseErlaubt(k) ? 'Noch nicht in der Kasse.' : g.sperre ? 'Erst, wenn die Anwendung möglich ist.' : 'Erst nach einem neuen Bogen möglich, der alte nennt die Kasse nicht.'}</p><button data-a="kassennr">${k.kasse?.nr ? 'Ändern' : 'Kundennummer eintragen'}</button></div></div>
+    <div><h2>Kasse</h2><p>${k.kasse?.nr ? h`<b>Kundennummer ${k.kasse.nr}</b>` : k.kasse ? `Am ${datum(tagIso(new Date(k.kasse.am)))} an die Kasse geschickt, Nummer fehlt noch.` : kasseErlaubt(k) ? 'Noch nicht in der Kasse.' : g.sperre ? 'Erst, wenn die Anwendung möglich ist.' : 'Erst nach einem neuen Bogen möglich, der alte nennt diesen Weg nicht.'}</p><button data-a="kassennr">${k.kasse?.nr ? 'Ändern' : 'Kundennummer eintragen'}</button></div></div>
     <h2>Verlauf</h2>${s.length ? h`<div class="reihen">${s.map(x => h`<button class="reihe verlauf" data-a="bearbeiten" data-id="${x.id}"><b>${datum(x.datum)}</b><span>${felderText(x).join(' · ')}${x.notiz ? h`<small>${x.notiz}</small>` : ''}</span><small>${x.kuerzel}${x.karte ? h`<br>PT-${x.karte}` : ''}</small></button>`)}</div>` : h`<p class="klein">Noch keine Termine.</p>`}
     <h2>Bögen</h2><div class="reihen">${k.boegen.map((x, i) => h`<button class="reihe" data-a="bogen" data-id="${x.id}"><b>${zeitpunkt(x.am)}</b><span>${jaListe(x).length ? `${jaListe(x).length}× ja` : 'alles nein'}</span><small>${i ? 'früher' : 'aktuell'}</small></button>`)}</div>
     <h2>Datenschutz</h2><div class="knoepfe links"><button data-a="auskunft">Auskunft als PDF</button><button class="gefahr" data-a="loeschen">Widerruf / Kunde löschen</button></div></section>`, {
@@ -567,7 +566,7 @@ async function auskunft(k) {
   const a = k.angaben, p = new Pdf('Sonnencenter Rheidt · Marktstraße 33 · 53859 Niederkassel-Rheidt · 02208 9337181');
   p.text('Sonnencenter Rheidt', { gr: 24, farbe: '#8C6014', serif: true, ab: 0 }); p.text('Pressotherapie: gespeicherte Angaben', { gr: 42, serif: true, ab: 4 });
   p.text(`Erstellt am ${zeitpunkt(new Date().toISOString())}. Wellness-Anwendung, keine medizinische Behandlung.`, { gr: 21, farbe: '#6b5e50' });
-  p.titel('Kontakt'); p.text(`Name: ${vollname(a)}\nGeburtsdatum: ${datum(a.geburt)}\nTelefon: ${a.telefon}\nE-Mail: ${a.email || 'nicht angegeben'}\nAngelegt: ${zeitpunkt(k.angelegt)}${k.karte.nr ? `\n10er-Karte: PT-${k.karte.nr}${k.karte.am ? `, ausgegeben am ${datum(k.karte.am)}` : ''}` : ''}${k.kasse ? `\nKasse: Name, Geburtsdatum und Kontaktdaten am ${datum(tagIso(new Date(k.kasse.am)))} für die Kasse ausgegeben${k.kasse.nr ? `, Kundennummer ${k.kasse.nr}` : ''}` : ''}`);
+  p.titel('Kontakt'); p.text(`Name: ${vollname(a)}\nGeburtsdatum: ${datum(a.geburt)}\nTelefon: ${a.telefon}\nE-Mail: ${a.email || 'nicht angegeben'}\nAngelegt: ${zeitpunkt(k.angelegt)}${k.karte.nr ? `\n10er-Karte: PT-${k.karte.nr}${k.karte.am ? `, ausgegeben am ${datum(k.karte.am)}` : ''}` : ''}${k.kasse ? `\nKasse: Name, Geburtsdatum und Kontaktdaten am ${datum(tagIso(new Date(k.kasse.am)))} an die Kasse übergeben${k.kasse.nr ? `, Kundennummer ${k.kasse.nr}` : ''}` : ''}`);
   for (const b of k.boegen) {
     p.titel(`Fragebogen vom ${zeitpunkt(b.am)}`); p.text(`Name im Bogen: ${b.name}, geboren ${datum(b.geburt)}${b.wunsch ? `\nWunsch: ${b.wunsch}` : ''}`, { ab: 10 });
     b.antworten.forEach((x, i) => { p.text(`${i + 1}. ${x.frage}`, { ab: 0 }); p.text(`Antwort: ${x.ja ? 'ja' : 'nein'}${i === FRAGE_MIT_TEXT && b.bemerkung ? ` („${b.bemerkung}“)` : ''}`, { fett: x.ja, ein: 34, ab: 8 }); });

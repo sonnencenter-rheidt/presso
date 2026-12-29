@@ -1,9 +1,9 @@
 // Inhalt des Bogens, Wortlaut wie der Papierbogen.
 // Wird hier etwas geändert: BOGEN_STAND anpassen. Alte Bögen behalten den Wortlaut, der unterschrieben wurde.
-export const FASSUNG = '1.5.0';
-export const BOGEN_STAND = '2026-12-29.2';
-// Erst ab diesem Wortlaut steht die Übernahme in die Kasse im Bogen. Ältere Bögen werden nicht übergeben
-export const KASSE_AB = '2026-12-29.2';
+export const FASSUNG = '1.6.0';
+export const BOGEN_STAND = '2026-12-29.3';
+// Erst ab diesem Wortlaut stehen Kasse, Google Drive und Claude im Datenschutztext. Ältere Bögen werden nicht übergeben
+export const KASSE_AB = '2026-12-29.3';
 
 export const FRAGEN = [
   'Bist du schwanger oder stillst du?',
@@ -39,7 +39,7 @@ export const DATENSCHUTZ_INFO = [
   ['Wofür', 'Nur damit wir die Anwendung sicher durchführen können: prüfen, ob etwas dagegen spricht, dich wiederfinden und deine Einstellungen beim nächsten Mal übernehmen. Name, Geburtsdatum, Telefon und E-Mail nutzen wir auch, um dich in unserer Kasse anzulegen und abzurechnen. Keine Werbung.'],
   ['Grundlage', 'Deine ausdrückliche Einwilligung (Art. 6 Abs. 1 lit. a und Art. 9 Abs. 2 lit. a DSGVO). Sie ist freiwillig. Für das Abrechnen in der Kasse: Vertrag mit dir (Art. 6 Abs. 1 lit. b DSGVO).'],
   ['Was', 'Deine Angaben in diesem Bogen mit Unterschrift sowie Datum, Einstellungen und Notizen zu deinen Terminen.'],
-  ['Wo', 'Verschlüsselt auf dem Gerät im Studio und in einer verschlüsselten Sicherung. Zugriff hat nur das Studio-Team. Name, Geburtsdatum und Kontaktdaten stehen zusätzlich in unserem Kassensystem Speedy, deine Gesundheitsangaben nie.'],
+  ['Wo', 'Verschlüsselt auf dem Gerät im Studio und in einer verschlüsselten Sicherung. Zugriff hat nur das Studio-Team. Name, Geburtsdatum und Kontaktdaten stehen zusätzlich in unserem Kassensystem Speedy, deine Gesundheitsangaben nie. Auf dem Weg vom Tablet zum Studio-PC liegt diese Liste kurz verschlüsselt in unserem Google Drive. Beim Eintragen in die Kasse hilft uns der KI-Dienst Claude von Anthropic, er sieht dabei nur diese Kontaktdaten.'],
   ['Wie lange', 'Spätestens 3 Jahre nach deiner letzten Anwendung werden die Daten gelöscht. Kommt es zu keiner Anwendung, löschen wir sie nach 6 Monaten. Belege aus der Kasse müssen wir so lange aufheben, wie es das Gesetz verlangt.'],
   ['Deine Rechte', 'Du kannst jederzeit Auskunft, Berichtigung oder Löschung verlangen, die Verarbeitung einschränken lassen, deine Daten mitnehmen und deine Einwilligung für die Zukunft widerrufen. Sag uns einfach Bescheid. Beschweren kannst du dich bei der Landesbeauftragten für Datenschutz und Informationsfreiheit Nordrhein-Westfalen.'],
 ];

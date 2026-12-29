@@ -1,7 +1,7 @@
 // Offline-Betrieb: liefert nur den leeren Programmcode aus. Kundendaten kommen hier nie vor.
 // Bei jeder Änderung an der App die Fassung hochzählen (auch in bogen.js: FASSUNG).
-const CACHE = 'presso-1.5.0';
-const DATEIEN = ['./', './index.html', './app.css', './app.js', './krypto.js', './speicher.js', './bogen.js', './pdf.js',
+const CACHE = 'presso-1.6.0';
+const DATEIEN = ['./', './index.html', './app.css', './app.js', './krypto.js', './kasse.js', './speicher.js', './bogen.js', './pdf.js',
   './logo.svg', './welle.svg', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png', './icon-android-512.png'];
 
 self.addEventListener('install', e => e.waitUntil(
